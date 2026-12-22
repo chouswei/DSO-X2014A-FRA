@@ -1,4 +1,4 @@
-"""T1 fix round (desk d6f6a7f): route checks for the contract shapes, written red first."""
+"""Desk d6f6a7f: route checks for the contract shapes, written red first."""
 import ast
 import dataclasses
 import inspect
@@ -11,6 +11,7 @@ import pytest
 
 from fra import contracts as c
 from fra.contracts import ports, worker
+from tests.contracts.fake_worker import FakeWorker
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "fra"
@@ -93,13 +94,91 @@ def test_shutdown_returns_a_result_not_none():
     assert ret is not type(None) and ret is not None
 
 
-def test_facade_docs_state_the_swp_15_to_19_semantics():
-    text = inspect.getsource(worker).lower()
-    assert "hostaddress" in text and "tcpport" in text  # SWP-17: host/port only inside a SweepConfig
-    assert "after shutdown" in text or "after shut" in text  # SWP-18: drains valid after shutdown
-    assert "refused" in text  # SWP-15: SweepConfig during a sweep refused
-    assert "last accepted" in text  # SWP-16
-    assert "outputstateunknown" in text
+def _cfg(**kw):
+    base = dict(start=10.0, stop=1000.0, points=5, settle=0.0, ch1=1, ch2=2,
+                hostAddress="host.example", tcpPort=5025)
+    base.update(kw)
+    return c.SweepConfig(**base)
+
+
+def _errors(events):
+    return [e for e in events if isinstance(e, c.LinkEvent) and e.kind is c.LinkEventKind.error]
+
+
+def _cmd(code):
+    return c.SweepCommand(code=code)
+
+
+def test_fake_worker_is_a_worker_facade():
+    assert isinstance(FakeWorker(), worker.WorkerFacade)
+
+
+def test_swp_15_setup_while_running_refused_and_sweep_unchanged():
+    w = FakeWorker()
+    first, second = _cfg(points=5), _cfg(points=9)
+    w.post_command(first)
+    w.post_command(_cmd(c.SweepCommandCode.requestStart))
+    w.drain_status()
+    assert w.sweeping
+    w.post_command(second)
+    errs = _errors(w.drain_status())
+    assert len(errs) == 1 and errs[0].detail
+    assert w.running_config is first and w.accepted is first
+
+
+def test_swp_16_start_uses_last_accepted_setup():
+    w = FakeWorker()
+    w.post_command(_cfg(points=5))
+    last = _cfg(points=7)
+    w.post_command(last)
+    w.post_command(_cmd(c.SweepCommandCode.requestStart))
+    assert w.running_config is last
+    assert not _errors(w.drain_status())
+
+
+def test_swp_16_start_refused_when_no_setup_ever_accepted():
+    w = FakeWorker()
+    w.post_command(_cmd(c.SweepCommandCode.requestStart))
+    errs = _errors(w.drain_status())
+    assert len(errs) == 1 and errs[0].detail
+    assert not w.sweeping
+
+
+def test_swp_17_connect_refused_without_accepted_setup_with_host_and_port():
+    w = FakeWorker()
+    w.post_command(_cmd(c.SweepCommandCode.requestConnect))
+    assert len(_errors(w.drain_status())) == 1
+    w.post_command(_cfg(hostAddress=None, tcpPort=None))
+    w.post_command(_cmd(c.SweepCommandCode.requestConnect))
+    assert len(_errors(w.drain_status())) == 1 and not w.connected
+    w.post_command(_cfg())
+    w.post_command(_cmd(c.SweepCommandCode.requestConnect))
+    events = w.drain_status()
+    assert not _errors(events) and w.connected
+    assert events[0].kind is c.LinkEventKind.connected and events[0].identification
+
+
+def test_swp_18_drains_return_queued_items_after_shutdown():
+    w = FakeWorker()
+    w.post_command(_cfg())
+    w.post_command(_cmd(c.SweepCommandCode.requestStart))
+    w.produce_point(c.MeasurementPoint(frequency=10.0, gainDb=0.0, phaseDeg=0.0, vinAmpl=1.0, voutAmpl=1.0))
+    assert w.shutdown() is True
+    assert len(w.drain_points()) == 1
+    statuses = w.drain_status()
+    assert any(isinstance(s, c.SweepStatus) for s in statuses)
+    assert w.drain_status() == [] and w.drain_points() == []
+
+
+def test_swp_19_shutdown_returns_bool_false_on_timeout_and_is_idempotent():
+    hung = FakeWorker(hang_on_shutdown=True)
+    assert hung.shutdown(timeout=0.1) is False
+    assert hung.shutdown(timeout=0.1) is False
+    assert hung.shutdown() is True  # an unbounded wait ends the worker
+    ok = FakeWorker()
+    assert ok.shutdown(timeout=1.0) is True
+    assert ok.shutdown(timeout=1.0) is True
+    assert ok.shutdown_calls == 2
 
 
 def test_identification_not_described_as_code_side_extra():

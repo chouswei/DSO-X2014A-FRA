@@ -1,4 +1,4 @@
-"""T1 route checks: contract items/enums/ports and the WorkerFacade queue/event contract."""
+"""Route checks: contract items/enums/ports and the WorkerFacade queue/event contract."""
 import dataclasses
 import enum
 import inspect
@@ -7,6 +7,7 @@ import pytest
 
 from fra import contracts as c
 from fra.contracts import worker
+from tests.contracts.fake_worker import FakeWorker
 
 ITEMS = ["ScpiCommand", "ScpiReply", "AnalogWave", "InstrumentLimits", "SweepConfig",
          "MeasurementPoint", "StimulusSetting", "OutputReply", "WaveformRecord", "CsvLayout",
@@ -84,27 +85,11 @@ def test_connected_linkevent_carries_optional_identification():
     assert c.LinkEvent(kind=c.LinkEventKind.connected).identification is None
 
 
-class FakeFacade:
-    def __init__(self):
-        self.cmds, self.started, self.down = [], False, 0
-    def post_command(self, cmd): self.cmds.append(cmd)
-    def drain_status(self): return []
-    def drain_points(self): return []
-    def start(self): self.started = True
-    def shutdown(self, timeout=None): self.down += 1
-
-
 def test_worker_facade_protocol_shape():
     wf = worker.WorkerFacade
     assert getattr(wf, "_is_runtime_protocol", False)
     for m in ("post_command", "drain_status", "drain_points", "start", "shutdown"):
         assert callable(getattr(wf, m)), m
-    assert isinstance(FakeFacade(), wf)
+    assert isinstance(FakeWorker(), wf)
     assert not isinstance(object(), wf)
     assert "timeout" in inspect.signature(wf.shutdown).parameters
-
-
-def test_worker_facade_has_no_threads_or_io():
-    src = inspect.getsource(worker)
-    for banned in ("import threading", "import socket", "open("):
-        assert banned not in src

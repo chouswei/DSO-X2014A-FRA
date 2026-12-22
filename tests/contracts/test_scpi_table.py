@@ -1,4 +1,4 @@
-"""T1 route checks: the single SCPI command table."""
+"""Route checks: the single SCPI command table."""
 import dataclasses
 
 from fra.contracts import scpi_table as t

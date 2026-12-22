@@ -1,4 +1,4 @@
-"""T1 fix round (desk d6f6a7f, FRA-SWP-20): sweep setup and per-channel probe ratio are settings."""
+"""Desk d6f6a7f, FRA-SWP-20: sweep setup and per-channel probe ratio are settings."""
 import ast
 import dataclasses
 import json

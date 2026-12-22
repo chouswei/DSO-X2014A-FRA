@@ -1,4 +1,4 @@
-"""T1: every enum value and item attribute matches the desk name list.
+"""every enum value and item attribute matches the desk name list.
 
 Checked-in name list of FraModel::Items at desk dso-x2014a-fra@d6f6a7f.
 CODE_EXTRAS are code-side additions not on the desk (none at this rev).
@@ -10,10 +10,19 @@ import pytest
 from fra import contracts as c
 
 DESK_ENUMS = {
-    "SweepCommandCode": "requestConnect requestDisconnect requestStart requestStop requestReset requestConfigure requestAppExit",
-    "SweepFault": "startRefused connectFailed linkError instrumentDisconnected acquisitionFailed clipping retryLimitReached commandTimeout pointTimeout samplingRefused",
+    "SweepCommandCode": (
+        "requestConnect requestDisconnect requestStart requestStop requestReset "
+        "requestConfigure requestAppExit"
+    ),
+    "SweepFault": (
+        "startRefused connectFailed linkError instrumentDisconnected acquisitionFailed "
+        "clipping retryLimitReached commandTimeout pointTimeout samplingRefused"
+    ),
     "SweepStateName": "idle connecting ready sweeping complete failed",
-    "StartRefusal": "refusedBadSettings refusedInstrumentLimit refusedStimulusLimit refusedLimitsUnset refusedNotReady",
+    "StartRefusal": (
+        "refusedBadSettings refusedInstrumentLimit refusedStimulusLimit refusedLimitsUnset "
+        "refusedNotReady"
+    ),
     "CommandResult": "applied refused linkDead timedOut",
     "AcquireResult": "acquired acquisitionFailed clipped linkDead timedOut samplingRefused",
     "ExportOutcome": "exported refusedNoPoints refusedPathInvalid refusedWriteFailed refusedFileExists",
@@ -33,14 +42,26 @@ DESK_ITEMS = {
     "ScpiCommand": "text expectsReply suppressTimeoutEvent",
     "ScpiReply": "text data ok",
     "AnalogWave": "amplitude frequency",
-    "InstrumentLimits": "waveGenAmplitudeMin waveGenAmplitudeMax waveGenSineMin waveGenSineMax analogChannels dutMaxInput sourceImpedance dutInputImpedance",
-    "SweepConfig": "startFrequency stopFrequency pointsPerDecade amplitude offset outputLoad inputChannel outputChannel inputProbe outputProbe settleTime averages autoScale hostAddress tcpPort limits",
-    "MeasurementPoint": "frequency gainDb phaseDeg vinAmpl voutAmpl clipped valid fitResidual actualFrequency",
+    "InstrumentLimits": (
+        "waveGenAmplitudeMin waveGenAmplitudeMax waveGenSineMin waveGenSineMax analogChannels "
+        "dutMaxInput sourceImpedance dutInputImpedance"
+    ),
+    "SweepConfig": (
+        "startFrequency stopFrequency pointsPerDecade amplitude offset outputLoad inputChannel "
+        "outputChannel inputProbe outputProbe settleTime averages autoScale hostAddress "
+        "tcpPort limits"
+    ),
+    "MeasurementPoint": (
+        "frequency gainDb phaseDeg vinAmpl voutAmpl clipped valid fitResidual actualFrequency"
+    ),
     "StimulusSetting": "frequency amplitude offset outputLoad outputOn",
     "OutputReply": "result actualFrequency",
     "WaveformRecord": "channel sampleInterval pointCount yIncrement yOrigin samples actualFrequency",
     "CsvLayout": "headerRow headerNames delimiter decimalMark encoding lineEnding emptyForInvalid",
-    "AcquireRequest": "inputChannel outputChannel inputProbe outputProbe frequency actualFrequency averages autoScale",
+    "AcquireRequest": (
+        "inputChannel outputChannel inputProbe outputProbe frequency actualFrequency averages "
+        "autoScale"
+    ),
     "AcquireFault": "kind detail",
     "SkewCorrection": "frequency gainDb phaseDeg",
     "OpenRequest": "hostAddress tcpPort timeout",
@@ -49,7 +70,10 @@ DESK_ITEMS = {
     "LinkEvent": "kind identification detail",
     "SweepCommand": "code",
     "SweepStatus": "stateName lastFault startRefusal lastWarning pointIndex pointCount outputStateUnknown",
-    "CliResult": "command ok exitCode startRefusal lastFault outputStateUnknown selfCheckResult pointCount detail",
+    "CliResult": (
+        "command ok exitCode startRefusal lastFault outputStateUnknown selfCheckResult "
+        "pointCount detail"
+    ),
     "ExportRequest": "path overwriteConfirmed",
     "ExportReply": "result",
 }

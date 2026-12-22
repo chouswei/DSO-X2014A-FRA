@@ -1,4 +1,4 @@
-"""T1: settings file checks beyond the route checks (bad files, load pairs, skew)."""
+"""settings file checks beyond the route checks (bad files, load pairs, skew)."""
 import json
 
 import pytest

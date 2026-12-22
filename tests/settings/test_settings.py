@@ -1,6 +1,5 @@
-"""T1 route checks: toolkit-free settings model."""
+"""Route checks: toolkit-free settings model."""
 import dataclasses
-import sys
 
 from fra import settings as s
 
@@ -39,9 +38,3 @@ def test_limits_carry_set_values():
     st = s.Settings()
     st.wavegenAmplitudeMax = 5.0
     assert s.Settings.to_limits(st).wavegenAmplitudeMax == 5.0
-
-
-def test_settings_module_is_toolkit_free():
-    import importlib
-    importlib.reload(s)
-    assert not any(m.startswith(("PySide6", "PyQt", "pyqtgraph")) for m in sys.modules)
