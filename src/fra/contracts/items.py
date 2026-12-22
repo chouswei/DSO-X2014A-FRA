@@ -12,6 +12,7 @@ Code-side extras (not on the desk; offered to the owner as desk follow-ups):
 """
 from __future__ import annotations
 
+import math
 from dataclasses import InitVar, dataclass, field
 
 from .enums import (
@@ -137,6 +138,14 @@ class SweepConfig:
         self._check()
 
     def _check(self) -> None:
+        for name in ("startFrequency", "stopFrequency", "amplitude", "offset", "settleTime"):
+            v = getattr(self, name)
+            if v is not None and (isinstance(v, bool) or not math.isfinite(v)):
+                raise ValueError(f"{name} must be a finite number")
+        for name in ("pointsPerDecade", "averages", "inputChannel", "outputChannel", "tcpPort"):
+            v = getattr(self, name)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int)):
+                raise ValueError(f"{name} must be an integer")
         s, e = self.startFrequency, self.stopFrequency
         if s is not None and e is not None and not s < e:
             raise ValueError("startBelowStop: startFrequency must be below stopFrequency")

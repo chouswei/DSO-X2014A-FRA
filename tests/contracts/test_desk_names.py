@@ -88,6 +88,13 @@ def test_sweepconfig_desk_names_and_aliases():
     assert c.SweepConfig().startFrequency is None  # unset values are unchecked
 
 
+@pytest.mark.parametrize("bad", [dict(settle=float("nan")), dict(start=1.0, stop=float("inf")),
+                                 dict(ch1=True, ch2=2), dict(points=2.5), dict(tcpPort=5025.0)])
+def test_sweepconfig_refuses_non_finite_and_non_integer(bad):
+    with pytest.raises(ValueError):
+        c.SweepConfig(**bad)
+
+
 def test_scpi_render_checks_params():
     from fra.contracts.scpi_table import SCPI_TABLE
     e = SCPI_TABLE["wgenFrequencySet"]
