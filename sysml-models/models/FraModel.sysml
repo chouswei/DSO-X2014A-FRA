@@ -58,7 +58,12 @@ package FraModel {
             attribute expectsReply : Boolean;
             attribute suppressTimeoutEvent : Boolean = false;
         }
-        item def ScpiReply { attribute text : String; attribute ok : Boolean; }
+        item def ScpiReply {
+            doc /* A reply carries either text (a text reply) or data (a binary waveform block, an IEEE 488.2 definite-length block: the # header, the digit count, the byte count, then the bytes), never both (FRA-LINK-09). data holds one octet per element, 0 to 255, without the header. Whether a reply is a block follows the command (table entry), not the reply bytes. */
+            attribute text : String[0..1];
+            attribute data : Natural[0..*];
+            attribute ok : Boolean;
+        }
         item def AnalogWave {
             attribute amplitude : ElectricPotentialDifferenceValue;
             attribute frequency : FrequencyValue;
@@ -84,9 +89,10 @@ package FraModel {
             attribute outputLoad : OutputLoad;
             attribute inputChannel : Positive;
             attribute outputChannel : Positive;
-            attribute inputProbe : ProbeRatio;
-            attribute outputProbe : ProbeRatio;
+            attribute inputProbe : ProbeRatio = ProbeRatio::x1;
+            attribute outputProbe : ProbeRatio = ProbeRatio::x1;
             attribute settleTime : DurationValue;
+            doc /* A probe ratio not given by the user is x1 on each channel, so each channel has its own setting and none is shared (FRA-ACQ-10, FRA-ACQ-11). */
             attribute averages : Positive;
             attribute autoScale : Boolean;
             attribute hostAddress : String;
@@ -106,6 +112,8 @@ package FraModel {
             attribute clipped : Boolean = false;
             attribute valid : Boolean = true;
             attribute fitResidual : Real[0..1];
+            attribute actualFrequency : FrequencyValue[0..1];
+            doc /* actualFrequency is the frequency the WaveGen actually set (the read-back, FRA-STIM-08), while frequency stays the requested one; unset when no read-back was made. */
             doc /* Complex transfer H = Vout / Vin, the ratio of the averaged phasors (FRA-SWP-05, FRA-ANA-05). gainDb = 20*log10(|H|) = 20*log10(voutAmpl/vinAmpl) in dB; phaseDeg = atan2(Im H, Re H) converted to degrees, which is phi_out - phi_in wrapped to (-180, 180]. vinAmpl and voutAmpl are the peak amplitudes of the sine fits (peak, not peak-to-peak), scaled by each channel's own probe ratio (FRA-ACQ-10). gainDb and phaseDeg have the channel skew correction subtracted (FRA-ANA-08). Both channels come from one acquisition (FRA-ACQ-07); averaging is done once, in the acquisition, on complex phasors, never on gainDb or phaseDeg. clipped is true when a record of the point was clipped (FRA-ACQ-08); the point is kept and flagged. valid is false when vinAmpl is below the input amplitude floor (FRA-ANA-06) or fitResidual is above the residual limit (FRA-ANA-07); gainDb and phaseDeg are then not meaningful and the plot and the CSV show them as empty. fitResidual is the rms of the fit residual relative to the fitted amplitude, the larger of the two channels. */
         }
         item def StimulusSetting {
@@ -116,7 +124,11 @@ package FraModel {
             attribute outputLoad : OutputLoad;
             attribute outputOn : Boolean;
         }
-        item def OutputReply { attribute result : SetOutputResult; }
+        item def OutputReply {
+            attribute result : SetOutputResult;
+            attribute actualFrequency : FrequencyValue[0..1];
+            doc /* actualFrequency is the frequency the WaveGen actually set, read back after the frequency setting (FRA-STIM-08); the sweep engine passes it on in AcquireRequest.actualFrequency. Unset when the setting did not change the frequency or was not applied. */
+        }
         item def WaveformRecord {
             doc /* One transferred record of one channel, as the sine fit takes it. Sample values are in volts after the scaling (preamble) is applied; the raw scaling fields are kept so the fit can be tested on the host with synthetic records. Record length and time base follow the sampling rule (ScopeAcquisition minCycles, minPointsPerCycle; FRA-ACQ-09). */
             attribute channel : Positive;
@@ -125,6 +137,8 @@ package FraModel {
             attribute yIncrement : Real[0..1];
             attribute yOrigin : Real[0..1];
             attribute samples : Real[0..*];
+            attribute actualFrequency : FrequencyValue[0..1];
+            doc /* actualFrequency is the frequency the WaveGen actually set, copied from AcquireRequest.actualFrequency; the sine fit uses it (FRA-SWP-13). */
         }
         item def CsvLayout {
             doc /* Layout of the exported CSV (FRA-EXP-03). The header names carry the units; phase is in degrees, positive when the output leads the input. */
@@ -143,7 +157,9 @@ package FraModel {
             attribute inputProbe : ProbeRatio;
             attribute outputProbe : ProbeRatio;
             attribute frequency : FrequencyValue;
+            attribute actualFrequency : FrequencyValue[0..1];
             attribute averages : Positive;
+            doc /* frequency is the requested one; actualFrequency is the read-back of the WaveGen (OutputReply.actualFrequency, FRA-STIM-08) and is copied to the WaveformRecord and MeasurementPoint of the point. */
             attribute autoScale : Boolean;
         }
         item def AcquireFault { attribute kind : AcquireFaultKind; attribute detail : String[0..1]; }
@@ -159,6 +175,8 @@ package FraModel {
         item def LinkEvent {
             doc /* Mapping to the sweep controller events: connected = Connected, failed = ConnectFailed, error = LinkError, lost = InstrumentDisconnected, timedOut = CommandTimedOut. The link is the only producer of CommandTimedOut (FRA-LINK-06). */
             attribute kind : LinkEventKind;
+            attribute identification : String[0..1];
+            doc /* identification is the instrument's ID reply (the answer to the identity query); the sweep engine sets it on the event connected only, and the CLI identify command reads it through the worker interface (Decision on SweepEngine). */
             attribute detail : String[0..1];
         }
         item def SweepCommand {
@@ -202,6 +220,7 @@ package FraModel {
         port def LinkEventPort { out item evt : LinkEvent; }
         port def WaveGenPort { in item setting : StimulusSetting; out item reply : OutputReply; }
         port def AcquirePort { in item request : AcquireRequest; out item result : MeasurementPoint; out item fault : AcquireFault; }
+        // ControlPort.command accepts a SweepCommand or a sweep setup (SweepConfig on config); a setup is its own message, separate from start. The worker interface (WorkerFacade): post a command or a setup, drain status and point events, shut down; semantics in the Decisions on SweepEngine and in FRA-SWP-15 to FRA-SWP-19.
         port def ControlPort { in item config : SweepConfig; in item command : SweepCommand; out item status : SweepStatus; }
         port def PointPort { out item point : MeasurementPoint; }
         port def ExportPort { out item request : ExportRequest; in item reply : ExportReply; }
@@ -533,6 +552,8 @@ package FraModel {
         part def SweepEngine {
             doc /* Sweep controller. It opens the session through link, reads link events from linkEvents, sets the WaveGen through wg and acquires through acq. It runs in the measurement worker (Decision below), together with the link, the WaveGen control and the acquisition. Its clients are the GUI and the CLI, through the same ctl port. */
             @Decision { decider = "keeper (owner may change)"; decidedAt = "2026-12-22 15:10 UTC+8"; choice = "One measurement worker owns the instrument socket (InstrumentLink) and the SweepEngine. The GUI (MainWindow) and the command-line interface (CliFrontEnd) are both front ends of that one worker and do no instrument I/O themselves: each posts SweepCommand items to the worker queue and receives SweepStatus and MeasurementPoint items as events, and the GUI thread never blocks. Stop (GUI) or SIGINT (CLI) sets an abort flag that the worker checks between SCPI commands and before each point. The off command goes through the same worker (single socket owner); an in-flight command is not abandoned, and the wait is bounded by the command timeout."; reason = "Stop must work while a settle wait or an SCPI exchange is in flight, the GUI must stay responsive during a sweep, and one owner of the socket needs no lock or reply matching. The safe-stop bound then covers at most the in-flight command timeout plus the timeout of the off command itself (safeStopTime stays an OpenDecision)."; removedOption = "Sweep on the GUI thread (the GUI blocks for settle and averages); an off command that overtakes the in-flight command on a second connection"; }
+            @Decision { decider = "owner (t50s1)"; decidedAt = "2026-12-22 UTC+8"; choice = "The command input of the worker (ControlPort.command, the WorkerFacade post operation) accepts a SweepCommand or a SweepConfig. A sweep setup is its own message, separate from start: start does not carry a setup."; reason = "A setup and a start are two different user actions in the GUI and the CLI; one message type for each keeps start free of setup values."; removedOption = "A start command that carries the setup"; }
+            @Decision { decider = "keeper (owner may change)"; decidedAt = "2026-12-22 UTC+8"; choice = "Semantics of the worker interface (WorkerFacade). (1) The host address and TCP port reach the worker only inside a SweepConfig posted before connect; identify posts a SweepConfig with host and port, then requestConnect. (2) The status and point event streams stay readable after shutdown: items already produced can be drained, including the last SweepStatus with outputStateUnknown. (3) shutdown returns a result that says whether the worker ended within its wait (joined or timed out); a timed-out shutdown is reported, and outputStateUnknown in the last status stays the signal for the output. (4) A SweepConfig posted while a sweep runs is refused (FRA-SWP-15); start uses the last accepted SweepConfig (FRA-SWP-16)."; reason = "The CLI and the GUI are clients of one worker: they need one place that carries the host and port, they must read the final output state after the worker ended (exit codes safeStopFailed and aborted), and a join timeout must not be silent."; removedOption = "Host and port on the connect command; events dropped at shutdown; a shutdown that returns nothing"; }
             action ioPlan : SweepPointPlan;
             port ctl : ControlPort;
             port wg : ~WaveGenPort;
@@ -1156,6 +1177,60 @@ package FraModel {
             doc /* After a failed connect the sweep engine shall accept a new connect request and try the connection again. */
             doc /* Why: the usual failure is a typo in the address; the user must be able to correct it and connect again without restarting the program. */
         }
+        requirement def ConfigWhileRunning {
+            attribute requirementId = "FRA-SWP-15";
+            subject s : SweepEngine;
+            doc /* A SweepConfig posted while a sweep runs shall be refused with an error event, and the running sweep shall stay unchanged. Status: PROPOSED (owner approval needed). */
+            doc /* Why: changing range, amplitude or channels in mid-sweep would mix two setups in one result. */
+        }
+        requirement def StartUsesLastConfig {
+            attribute requirementId = "FRA-SWP-16";
+            subject s : SweepEngine;
+            doc /* A start with no new setup shall use the last accepted SweepConfig, and shall be refused with an error event if no SweepConfig was ever accepted. Status: PROPOSED (owner approval needed). */
+            doc /* Why: setup and start are separate messages (Decision on SweepEngine); a start without any setup has nothing to run. */
+        }
+        requirement def WorkerHostPortViaConfig {
+            attribute requirementId = "FRA-SWP-17";
+            subject s : SweepEngine;
+            doc /* The host address and TCP port of the instrument shall reach the worker only through SweepConfig.hostAddress and SweepConfig.tcpPort, posted before the connect request; a connect request with no accepted SweepConfig shall be refused with an error event. Status: PROPOSED (owner approval needed). */
+            doc /* Why: connect carries no address (Decision on SweepEngine); the CLI identify command posts a SweepConfig with host and port, then connect. */
+        }
+        requirement def EventsDrainAfterShutdown {
+            attribute requirementId = "FRA-SWP-18";
+            subject s : SweepEngine;
+            doc /* After shutdown the status and point events that the worker produced shall stay available to be drained, including the last SweepStatus with outputStateUnknown. Status: PROPOSED (owner approval needed). */
+            doc /* Why: the front end needs the final output state to choose its exit code (safeStopFailed, aborted) and to tell the user. */
+        }
+        requirement def ShutdownReturnsResult {
+            attribute requirementId = "FRA-SWP-19";
+            subject s : SweepEngine;
+            doc /* The shutdown request shall return a result that tells whether the worker ended within the wait or the wait timed out. Status: PROPOSED (owner approval needed). */
+            doc /* Why: a join timeout must not be silent; outputStateUnknown in the last status stays the signal for the output. The wait value is open (SweepEngine.safeStopTime). */
+        }
+        requirement def SetupSettingsPersisted {
+            attribute requirementId = "FRA-SWP-20";
+            subject s : SweepEngine;
+            doc /* The persisted settings shall hold the sweep setup values and the probe ratio of each channel, under the names of the SweepConfig attributes: startFrequency, stopFrequency, pointsPerDecade, amplitude, offset, outputLoad, inputChannel, outputChannel, inputProbe, outputProbe, settleTime, averages, autoScale; every one of them unset until given, except the probe ratios (x1). Status: PROPOSED (owner approval needed). */
+            doc /* Why: the GUI saves the probe ratio per channel and the CLI reads every other value from the same settings. Only the names are fixed here; the settings file format stays open (CliFrontEnd.settingsFileFormat), and the open values of the instrument limits stay unset. */
+        }
+        requirement def WaveGenReadBack {
+            attribute requirementId = "FRA-STIM-08";
+            subject w : WaveGenControl;
+            doc /* After each frequency setting the WaveGen control shall return the frequency the WaveGen actually set in OutputReply.actualFrequency; the sweep engine shall pass it in AcquireRequest.actualFrequency, so that WaveformRecord.actualFrequency and MeasurementPoint.actualFrequency hold it. Status: PROPOSED (owner approval needed). */
+            doc /* Why: the WaveGen rounds the set frequency (FRA-SWP-13); the sine fit and the result need the frequency actually applied, not the requested one. */
+        }
+        requirement def ScpiReplyTextOrBlock {
+            attribute requirementId = "FRA-LINK-09";
+            subject l : InstrumentLink;
+            doc /* A reply to an SCPI command shall carry either text or a binary waveform block (IEEE 488.2 definite-length block), never both; for a block the reply holds the bytes without the block header. Status: PROPOSED (owner approval needed). */
+            doc /* Why: the waveform transfer returns a binary block; every consumer must read it the same way, not invent its own decoding (FRA-ACQ-03). */
+        }
+        requirement def ProbeRatioDefault {
+            attribute requirementId = "FRA-ACQ-11";
+            subject a : ScopeAcquisition;
+            doc /* The probe ratio of each channel shall be x1 when the user has not set it, for the input and the output channel separately. Status: PROPOSED (owner approval needed). */
+            doc /* Why: a missing setting must not stop a sweep or scale a channel by a guessed factor (FRA-ACQ-10). */
+        }
         requirement def FrequencyList {
             attribute requirementId = "FRA-SWP-12";
             subject s : SweepEngine;
@@ -1371,6 +1446,7 @@ package FraModel {
             doc /* Stimulus branch: WaveGen sine, amplitude (Vpp), offset and output load. The stimulus limits are checked at the start (FRA-SWP-14). */
             requirement sineOutput : SineOutput;
             requirement stimulusAmplitude : StimulusAmplitude;
+            requirement waveGenReadBack : WaveGenReadBack;
         }
         requirement def SweepGroup {
             attribute requirementId = "FRA-SWP-00";
@@ -1390,6 +1466,12 @@ package FraModel {
             requirement frequencyList : FrequencyList;
             requirement pointOrder : PointOrder;
             requirement limitsRefuseWhenUnset : LimitsRefuseWhenUnset;
+            requirement configWhileRunning : ConfigWhileRunning;
+            requirement startUsesLastConfig : StartUsesLastConfig;
+            requirement workerHostPortViaConfig : WorkerHostPortViaConfig;
+            requirement eventsDrainAfterShutdown : EventsDrainAfterShutdown;
+            requirement shutdownReturnsResult : ShutdownReturnsResult;
+            requirement setupSettingsPersisted : SetupSettingsPersisted;
         }
         requirement def AcquisitionGroup {
             attribute requirementId = "FRA-ACQ-00";
@@ -1404,6 +1486,7 @@ package FraModel {
             requirement clippedFlag : ClippedFlag;
             requirement samplingRule : SamplingRule;
             requirement probeRatioScaling : ProbeRatioScaling;
+            requirement probeRatioDefault : ProbeRatioDefault;
         }
         requirement def AnalysisGroup {
             attribute requirementId = "FRA-ANA-00";
@@ -1427,6 +1510,7 @@ package FraModel {
             requirement commandTimeout : CommandTimeout;
             requirement linkEventReport : LinkEventReport;
             requirement linkSingleOwner : LinkSingleOwner;
+            requirement scpiReplyTextOrBlock : ScpiReplyTextOrBlock;
         }
         requirement def UiGroup {
             attribute requirementId = "FRA-UI-00";
@@ -1780,6 +1864,15 @@ package FraModel {
         verification def VerifyFrequencyList { subject s : SweepEngine; objective { verify fraSystem.sweep.frequencyList; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, check the list for several start, stop and density values, including stop on and off the grid. Pass: the list equals f_i of FRA-SWP-12 and ends at stop. */ }
         verification def VerifyPointOrder { subject s : SweepEngine; objective { verify fraSystem.sweep.pointOrder; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that logs its command order, with an injected AcquisitionFailed. Pass: the logged order equals FRA-SWP-13, and a retry repeats only the acquisition. */ }
         verification def VerifyLimitsRefuseWhenUnset { subject s : SweepEngine; objective { verify fraSystem.sweep.limitsRefuseWhenUnset; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, start with each limit unset in turn, then settings just above and just below each limit (amplitude range, DUT peak with the divider set and unset), once the limits are set. Pass: unset gives refusedLimitsUnset, a stimulus outside the limits gives refusedStimulusLimit, and values at the limit are accepted. */ }
+        verification def VerifyConfigWhileRunning { subject s : SweepEngine; objective { verify fraSystem.sweep.configWhileRunning; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, SweepConfig posted in each state of a running sweep. Pass: an error event, and the sweep continues with its first setup. */ }
+        verification def VerifyStartUsesLastConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.startUsesLastConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: start after a setup runs that setup; a second start with no new setup runs it again; start with no setup ever accepted gives an error event. */ }
+        verification def VerifyWorkerHostPortViaConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.workerHostPortViaConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, fake link recording the open request. Pass: after a SweepConfig with host and port and a connect request, the open request holds that host and port; connect with no setup gives an error event. */ }
+        verification def VerifyEventsDrainAfterShutdown { subject s : SweepEngine; objective { verify fraSystem.sweep.eventsDrainAfterShutdown; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, stop and shutdown during a sweep. Pass: after shutdown the drain still returns the events and the last SweepStatus, with outputStateUnknown as set by the safe stop. */ }
+        verification def VerifyShutdownReturnsResult { subject s : SweepEngine; objective { verify fraSystem.sweep.shutdownReturnsResult; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, a worker that ends in time and one held busy past the wait. Pass: the result says ended for the first and timed out for the second. */ }
+        verification def VerifySetupSettingsPersisted { subject s : SweepEngine; objective { verify fraSystem.sweep.setupSettingsPersisted; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host. Pass: the settings hold each named sweep setup value and both probe ratios; a fresh settings object has every value unset except the probe ratios (x1); a setup built from the settings equals the values saved. */ }
+        verification def VerifyWaveGenReadBack { subject w : WaveGenControl; objective { verify fraSystem.stimulus.waveGenReadBack; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated WaveGen that rounds the set frequency. Pass: OutputReply.actualFrequency is the rounded value, and the point and the record of that frequency hold it as actualFrequency while frequency stays the requested one. */ }
+        verification def VerifyScpiReplyTextOrBlock { subject l : InstrumentLink; objective { verify fraSystem.link.scpiReplyTextOrBlock; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument answering one text query and one waveform block. Pass: the text reply has text and no data; the block reply has the bytes in data (without the block header) and no text. */ }
+        verification def VerifyProbeRatioDefault { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.probeRatioDefault; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, SweepConfig with no probe ratio given. Pass: both inputProbe and outputProbe are x1. */ }
         verification def VerifyClippedFlag { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.clippedFlag; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with a synthetic clipped record. Pass: the point is kept with clipped = true and exported with its clipped column set. */ }
         verification def VerifyPhasorRatio { subject a : ScopeAcquisition; objective { verify fraSystem.signalAnalysis.phasorRatio; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with synthetic phasors near +180 and -180 degrees, and at exactly -180. Pass: the phase is always in (-180, 180] and an exact -180 is reported as +180. */ }
         verification def VerifyInputAmplitudeFloor { subject a : ScopeAcquisition; objective { verify fraSystem.signalAnalysis.inputAmplitudeFloor; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with a synthetic input record of vanishing amplitude. Pass: the point has valid = false and empty gain and phase. */ }
