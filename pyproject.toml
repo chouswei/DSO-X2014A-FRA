@@ -43,3 +43,4 @@ strict = true
 
 [tool.ruff.lint.per-file-ignores]
 "tests/hygiene/test_scan.py" = ["I001"]
+"tests/contracts/test_desk_names.py" = ["E501"]

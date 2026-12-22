@@ -32,6 +32,7 @@ from .enums import (
     SweepStateName,
 )
 
+
 @dataclass(frozen=True, kw_only=True)
 class ScpiCommand:
     """One SCPI command. suppressTimeoutEvent is true for the safe-off command:

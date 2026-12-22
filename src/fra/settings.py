@@ -101,7 +101,7 @@ def default_path() -> Path:
     elif os.environ.get("XDG_CONFIG_HOME"):
         base = Path(os.environ["XDG_CONFIG_HOME"])
     else:
-        base = Path.home() / ".config"
+        base = Path(os.path.expanduser("~")) / ".config"
     return base / "fra" / "settings.json"
 
 
