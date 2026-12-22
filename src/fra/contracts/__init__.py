@@ -1,7 +1,12 @@
-"""Shared contracts of the FRA app (desk dso-x2014a-fra@e23dc01): the Items
+"""Shared contracts of the FRA app (desk dso-x2014a-fra@d6f6a7f): the Items
 enums and dataclasses, the Interfaces port Protocols, the WorkerFacade and the
 SCPI command table (import fra.contracts.scpi_table). Data and Protocols only:
-no I/O, no threads. Only T1 changes this package."""
+no I/O, no threads. Other parts consume this package and do not change it.
+
+Front-end wiring: the WorkerFacade carries commands, status events and points
+only. The ResultStore snapshot and the ExportPort (CsvExporter.req) reach the
+GUI and the CLI from the composition root (fra.app, Hardware::PcHost), not
+through the facade."""
 from .enums import (
     AcquireFaultKind,
     AcquireResult,

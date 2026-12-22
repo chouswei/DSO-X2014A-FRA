@@ -1,10 +1,10 @@
-"""The one SCPI command table, shared by the simulator (T3), the link and the
-instrument parts (T4, T5) and the worker's identification read on connect (T6).
-Only T1 edits it.
+"""The one SCPI command table, shared by the simulator (fra.sim), the link and
+the instrument parts (fra.link, fra.instrument) and the worker's identification
+read on connect (fra.sweep). Consumers read it and do not change it.
 
 Every entry is sim_defined=True with source None: the SCPI contracts are an
-open owner decision (D-SCPI, desk OpenDecision on WaveGenControl.scpiContract
-and ScopeAcquisition.scpiContract). The templates are the simulator's
+open owner decision (desk OpenDecision on WaveGenControl.scpiContract and
+ScopeAcquisition.scpiContract). The templates are the simulator's
 working spelling, not checked against the Keysight programmer's guide. When the
 owner confirms a command from the guide, set sim_defined=False and source to
 the guide reference in the same edit.

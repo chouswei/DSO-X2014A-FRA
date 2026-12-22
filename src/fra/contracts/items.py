@@ -1,14 +1,13 @@
-"""Items of FraModel::Items (desk dso-x2014a-fra@e23dc01) as frozen dataclasses.
+"""Items of FraModel::Items (desk dso-x2014a-fra@d6f6a7f) as frozen dataclasses.
 
 Attribute names are the desk names. Quantities are plain floats in SI base
 units: frequency in Hz, voltage in V, duration in s, resistance in ohm.
 A desk multiplicity [0..1] is ``X | None`` with default None.
 
-Code-side extras (not on the desk; offered to the owner as desk follow-ups):
-- LinkEvent.identification: the identification string the worker reads on
-  connect, so a facade client (the CLI identify command) gets it without SCPI.
-- WaveformRecord.actualFrequency and MeasurementPoint.actualFrequency: the
-  frequency read back from the instrument after setting it (FRA-SWP-13).
+Every dataclass field is a desk attribute. The only code-only names are
+convenience spellings that add no data: the SweepConfig constructor aliases
+(start, stop, points, settle, ch1, ch2) and the read-only property
+InstrumentLimits.wavegenAmplitudeMax.
 """
 from __future__ import annotations
 
@@ -45,8 +44,24 @@ class ScpiCommand:
 
 @dataclass(frozen=True, kw_only=True)
 class ScpiReply:
-    text: str
+    """A reply carries either text or data, never both, and never neither
+    (FRA-LINK-09). Which one follows the command's table entry, not the reply
+    bytes: text for a text or number reply, data for a block reply (for
+    example the waveformData entry).
+
+    data is the payload of an IEEE 488.2 definite-length block, one octet per
+    element: on the wire the block is ``#``, one digit n, n digits giving the
+    byte count, then the bytes; the desk ScpiReply holds the bytes without
+    that header. The simulator encodes the block and the link decodes it.
+    """
+
+    text: str | None = None
+    data: bytes | None = None
     ok: bool
+
+    def __post_init__(self) -> None:
+        if (self.text is None) == (self.data is None):
+            raise ValueError("ScpiReply carries either text or data, exactly one of them")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -82,6 +97,12 @@ class SweepConfig:
     """Sweep settings (FRA-SWP-06 range rules). Values not yet set (None) are
     unchecked; the rules hold for the values that are set. amplitude is Vpp at
     the output load given by outputLoad.
+
+    limits has one fill point: Settings.to_sweep_config() fills it from the
+    settings for the chosen outputLoad, and the start check of the sweep engine
+    reads it (FRA-SWP-07, FRA-SWP-14). inputProbe and outputProbe default to x1
+    (FRA-ACQ-11). hostAddress and tcpPort are the only way the instrument
+    address reaches the worker (FRA-SWP-17).
 
     Short keyword aliases are accepted by the constructor only: start, stop,
     points, settle, ch1, ch2 for startFrequency, stopFrequency, pointsPerDecade,
@@ -170,8 +191,8 @@ class MeasurementPoint:
     """One averaged point, H = Vout / Vin (FRA-SWP-05, FRA-ANA-05). vinAmpl and
     voutAmpl are peak amplitudes. valid is false below the input amplitude
     floor (FRA-ANA-06) or above the residual limit (FRA-ANA-07). frequency is
-    the requested frequency; actualFrequency (code-side extra) is the one read
-    back from the instrument (FRA-SWP-13)."""
+    the requested frequency; actualFrequency is the one read back from the
+    WaveGen, copied from AcquireRequest.actualFrequency (FRA-STIM-08)."""
 
     frequency: float
     gainDb: float
@@ -197,14 +218,20 @@ class StimulusSetting:
 
 @dataclass(frozen=True, kw_only=True)
 class OutputReply:
+    """actualFrequency is the frequency the WaveGen actually set, read back
+    after the frequency setting (FRA-STIM-08); the sweep engine passes it on in
+    AcquireRequest.actualFrequency. None when the setting did not change the
+    frequency or was not applied."""
+
     result: SetOutputResult
+    actualFrequency: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
 class WaveformRecord:
     """One record of one channel, samples in volts after scaling. actualFrequency
-    (code-side extra) is the stimulus frequency read back from the instrument,
-    which the sine fit uses (FRA-SWP-13)."""
+    is the stimulus frequency read back from the WaveGen (FRA-STIM-08), copied
+    from AcquireRequest.actualFrequency; the sine fit uses it."""
 
     channel: int
     sampleInterval: float | None = None
@@ -231,7 +258,10 @@ class CsvLayout:
 @dataclass(frozen=True, kw_only=True)
 class AcquireRequest:
     """One request gives one averaged point (FRA-SWP-05). frequency is the
-    requested frequency; each channel uses its own probe ratio (FRA-ACQ-10)."""
+    requested frequency; actualFrequency is the WaveGen read-back
+    (OutputReply.actualFrequency, FRA-STIM-08), carried forward to the
+    WaveformRecord and MeasurementPoint of the point. Each channel uses its own
+    probe ratio (FRA-ACQ-10)."""
 
     inputChannel: int
     outputChannel: int
@@ -240,6 +270,7 @@ class AcquireRequest:
     frequency: float
     averages: int
     autoScale: bool
+    actualFrequency: float | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -277,8 +308,9 @@ class CloseRequest:
 
 @dataclass(frozen=True, kw_only=True)
 class LinkEvent:
-    """Link event. identification (code-side extra) is set only on a connected
-    event, by the worker, from the identification read on connect."""
+    """Link event. identification is the instrument's reply to the identity
+    query; the worker sets it on the connected event only, and a front end (the
+    CLI identify command) reads it through the WorkerFacade."""
 
     kind: LinkEventKind
     detail: str | None = None

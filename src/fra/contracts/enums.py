@@ -146,7 +146,7 @@ class ProbeRatio(enum.Enum):
 
 
 class CliCommand(enum.Enum):
-    """FraModel::Items::CliCommand. Command-line spelling is open (T11 D-CLI (1))."""
+    """FraModel::Items::CliCommand. Command-line spelling is an open owner decision."""
 
     identify = "identify"
     sweep = "sweep"
@@ -156,7 +156,7 @@ class CliCommand(enum.Enum):
 
 
 class CliExitCode(enum.Enum):
-    """FraModel::Items::CliExitCode. Keys only: the numbers are open (T11 D-CLI (3))."""
+    """FraModel::Items::CliExitCode. Keys only: the numbers are an open owner decision."""
 
     success = "success"
     usageError = "usageError"
