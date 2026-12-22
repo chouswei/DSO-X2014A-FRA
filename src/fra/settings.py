@@ -107,8 +107,8 @@ class Settings:
     outputLoad: OutputLoad | None = None
     inputChannel: int | None = None
     outputChannel: int | None = None
-    inputProbe: ProbeRatio | None = None
-    outputProbe: ProbeRatio | None = None
+    inputProbe: ProbeRatio | None = ProbeRatio.x1
+    outputProbe: ProbeRatio | None = ProbeRatio.x1
     settleTime: float | None = None
     averages: int | None = None
     autoScale: bool | None = None
