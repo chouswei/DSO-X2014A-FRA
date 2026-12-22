@@ -32,7 +32,7 @@ def test_scpi_reply_text_kind():
 
 
 def test_scpi_reply_block_kind():
-    payload = b"#14\x01\x02\x03\x04"  # IEEE 488.2 definite-length block: #<n digits><length><bytes>
+    payload = b"\x01\x02\x03\x04"  # block data only: the IEEE 488.2 header (#<n><length>) is not part of it (FRA-LINK-09)
     r = c.ScpiReply(data=payload, ok=True)
     assert r.data == payload and r.text is None
 
@@ -41,7 +41,7 @@ def test_scpi_reply_refuses_neither_and_both():
     with pytest.raises(ValueError):
         c.ScpiReply(ok=True)
     with pytest.raises(ValueError):
-        c.ScpiReply(text="x", data=b"#11a", ok=True)
+        c.ScpiReply(text="x", data=b"\x01", ok=True)
 
 
 # --- FRA-STIM-08: actualFrequency on the four items ---------------------------------------------

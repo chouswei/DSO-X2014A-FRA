@@ -1,7 +1,7 @@
 """T1: every enum value and item attribute matches the desk name list.
 
-Checked-in name list of FraModel::Items at desk dso-x2014a-fra@e23dc01.
-CODE_EXTRAS are code-side additions not on the desk (owner follow-ups).
+Checked-in name list of FraModel::Items at desk dso-x2014a-fra@d6f6a7f.
+CODE_EXTRAS are code-side additions not on the desk (none at this rev).
 """
 import dataclasses
 
@@ -31,22 +31,22 @@ DESK_ENUMS = {
 
 DESK_ITEMS = {
     "ScpiCommand": "text expectsReply suppressTimeoutEvent",
-    "ScpiReply": "text ok",
+    "ScpiReply": "text data ok",
     "AnalogWave": "amplitude frequency",
     "InstrumentLimits": "waveGenAmplitudeMin waveGenAmplitudeMax waveGenSineMin waveGenSineMax analogChannels dutMaxInput sourceImpedance dutInputImpedance",
     "SweepConfig": "startFrequency stopFrequency pointsPerDecade amplitude offset outputLoad inputChannel outputChannel inputProbe outputProbe settleTime averages autoScale hostAddress tcpPort limits",
-    "MeasurementPoint": "frequency gainDb phaseDeg vinAmpl voutAmpl clipped valid fitResidual",
+    "MeasurementPoint": "frequency gainDb phaseDeg vinAmpl voutAmpl clipped valid fitResidual actualFrequency",
     "StimulusSetting": "frequency amplitude offset outputLoad outputOn",
-    "OutputReply": "result",
-    "WaveformRecord": "channel sampleInterval pointCount yIncrement yOrigin samples",
+    "OutputReply": "result actualFrequency",
+    "WaveformRecord": "channel sampleInterval pointCount yIncrement yOrigin samples actualFrequency",
     "CsvLayout": "headerRow headerNames delimiter decimalMark encoding lineEnding emptyForInvalid",
-    "AcquireRequest": "inputChannel outputChannel inputProbe outputProbe frequency averages autoScale",
+    "AcquireRequest": "inputChannel outputChannel inputProbe outputProbe frequency actualFrequency averages autoScale",
     "AcquireFault": "kind detail",
     "SkewCorrection": "frequency gainDb phaseDeg",
     "OpenRequest": "hostAddress tcpPort timeout",
     "OpenReply": "result",
     "CloseRequest": "orderly",
-    "LinkEvent": "kind detail",
+    "LinkEvent": "kind identification detail",
     "SweepCommand": "code",
     "SweepStatus": "stateName lastFault startRefusal lastWarning pointIndex pointCount outputStateUnknown",
     "CliResult": "command ok exitCode startRefusal lastFault outputStateUnknown selfCheckResult pointCount detail",
@@ -54,11 +54,7 @@ DESK_ITEMS = {
     "ExportReply": "result",
 }
 
-CODE_EXTRAS = {
-    "LinkEvent": {"identification"},
-    "WaveformRecord": {"actualFrequency"},
-    "MeasurementPoint": {"actualFrequency"},
-}
+CODE_EXTRAS: dict[str, set[str]] = {}  # every code attribute is a desk name at d6f6a7f
 
 
 @pytest.mark.parametrize("name", sorted(DESK_ENUMS))

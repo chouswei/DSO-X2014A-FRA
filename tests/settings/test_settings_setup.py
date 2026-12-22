@@ -20,11 +20,21 @@ def test_settings_hold_every_sweep_setup_name():
     assert set(SETUP) <= {f.name for f in dataclasses.fields(SweepConfig)}
 
 
-def test_fresh_settings_setup_all_unset_and_tcp_port_5025():
+def test_fresh_settings_setup_unset_except_probes_x1_and_tcp_port_5025():
     st = s.Settings()
     assert st.tcpPort == 5025
-    for n in SETUP:  # probe ratios too: unset reads as x1 on the consumer (FRA-ACQ-11)
-        assert getattr(st, n) is None, n
+    for n in SETUP:  # FRA-SWP-20: every value unset until given, except the probe ratios (x1)
+        if n in ("inputProbe", "outputProbe"):
+            assert getattr(st, n) is ProbeRatio.x1, n
+        else:
+            assert getattr(st, n) is None, n
+
+
+def test_loaded_settings_without_probe_values_hold_x1(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"host": "localhost"}), encoding="utf-8")
+    back = s.load(p)
+    assert back.inputProbe is ProbeRatio.x1 and back.outputProbe is ProbeRatio.x1
 
 
 def test_setup_round_trip_with_per_channel_probe_pair(tmp_path):
@@ -44,7 +54,7 @@ def test_probe_pair_is_independent_per_channel(tmp_path):
     p = tmp_path / "settings.json"
     s.save(st, p)
     back = s.load(p)
-    assert back.inputProbe is ProbeRatio.x10 and back.outputProbe is None
+    assert back.inputProbe is ProbeRatio.x10 and back.outputProbe is ProbeRatio.x1
 
 
 def test_to_sweep_config_fills_setup_and_limits_for_the_output_load():
@@ -58,7 +68,7 @@ def test_to_sweep_config_fills_setup_and_limits_for_the_output_load():
     assert cfg.outputLoad is OutputLoad.highImpedance
     assert cfg.limits.waveGenAmplitudeMax == 5.0  # limits from to_limits(outputLoad)
     assert cfg.outputProbe is ProbeRatio.x10
-    assert cfg.inputProbe is ProbeRatio.x1  # unset reads as x1 (FRA-ACQ-11)
+    assert cfg.inputProbe is ProbeRatio.x1  # default x1 (FRA-SWP-20, FRA-ACQ-11)
 
 
 def test_to_sweep_config_from_fresh_settings_is_all_unset():

@@ -5,12 +5,14 @@ import sys
 from fra import settings as s
 
 
-def test_fresh_settings_all_unset_except_tcp_port():
+def test_fresh_settings_all_unset_except_tcp_port_and_probes():
+    from fra.contracts import ProbeRatio
     st = s.Settings()
     assert st.tcpPort == 5025
     assert st.host is None
+    assert st.inputProbe is ProbeRatio.x1 and st.outputProbe is ProbeRatio.x1  # FRA-SWP-20, FRA-ACQ-11
     for f in dataclasses.fields(st):
-        if f.name not in ("tcpPort",):
+        if f.name not in ("tcpPort", "inputProbe", "outputProbe"):
             assert getattr(st, f.name) in (None, [], {}, ()), f.name
 
 
