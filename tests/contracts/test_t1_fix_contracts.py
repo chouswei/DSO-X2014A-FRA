@@ -32,7 +32,7 @@ def test_scpi_reply_text_kind():
 
 
 def test_scpi_reply_block_kind():
-    payload = b"\x01\x02\x03\x04"  # block data only: the IEEE 488.2 header (#<n><length>) is not part of it (FRA-LINK-09)
+    payload = b"\x01\x02\x03\x04"  # block data only, no IEEE 488.2 header (FRA-LINK-09)
     r = c.ScpiReply(data=payload, ok=True)
     assert r.data == payload and r.text is None
 
