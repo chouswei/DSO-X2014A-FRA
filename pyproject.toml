@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fra"
+version = "0.1.0"
+description = "Frequency response analysis (Bode plots) with a Keysight DSO-X 2014A and its WaveGen"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+gui = ["PySide6", "pyqtgraph"]
+package = ["pyinstaller"]
+dev = ["pytest", "mypy", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "slow: long-running tests",
+    "gui: tests that need the GUI toolkit (run offscreen)",
+]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/fra"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "fra.contracts.*"
+strict = true
+
+[tool.ruff.lint.per-file-ignores]
+"tests/hygiene/test_scan.py" = ["I001"]
