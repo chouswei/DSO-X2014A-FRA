@@ -271,9 +271,10 @@ def _switch_off(transport: Transport, body_done: bool) -> None:
         reply = transport.query(CMD_OPC_QUERY)
         if reply.strip() != "1":
             raise ProtocolError(f"output off not confirmed: {reply!r}")
-    except (OSError, ProtocolError):
+    except (OSError, ProtocolError) as exc:
         if body_done:
             raise
+        print(f"WaveGen output-off not confirmed: {exc}", file=sys.stderr)
 
 
 def _drain_errors(transport: Transport) -> list[str]:
