@@ -309,7 +309,7 @@ package FraModel {
             port events : LinkEventPort;
             attribute hostAddress : String[0..1];
             attribute tcpPort : Natural[0..1] = 5025 {
-                @Decision { decider = "owner"; decidedAt = "2026-12-22 15:48 UTC+8"; choice = "Default TCP port 5025 for the raw SCPI socket, to be confirmed on the bench unit"; reason = "Owner card pick D-PORT; 5025 is the usual raw SCPI socket port. Not yet read from a Keysight source or tried on the unit, so it is a default the user can change, not a verified fact."; removedOption = "No default port"; }
+                @Decision { decider = "owner"; decidedAt = "2026-12-22 15:48 UTC+8"; choice = "Default TCP port 5025 for the raw SCPI socket, confirmed on hardware (a DSO-X 2014A answered *IDN? on port 5025 and a through check passed)"; reason = "Owner card pick D-PORT; 5025 is the usual raw SCPI socket port, and it is confirmed on hardware (FRA-CHK-06 to FRA-CHK-09 describe the bench check). It stays the default; the user can change it."; removedOption = "No default port"; }
             }
             attribute commandTimeout : DurationValue[0..1] {
                 @OpenDecision { decider = "owner"; question = "Per-command reply timeout in s for one SCPI exchange (M6): value not set. On expiry the link raises the link event timedOut (CommandTimedOut), except for the safe-off command (FRA-LINK-06, FRA-SAFE-07)."; }
@@ -737,7 +737,7 @@ package FraModel {
                 @Decision { decider = "owner"; decidedAt = "2026-12-22 14:25 UTC+8"; choice = "Raw SCPI socket"; reason = "PC to DSO is a raw TCP socket carrying SCPI."; removedOption = "VXI-11"; }
             }
             attribute tcpPort : Natural[0..1] = 5025 {
-                @Decision { decider = "owner"; decidedAt = "2026-12-22 15:48 UTC+8"; choice = "Default TCP port 5025 for the raw SCPI socket, to be confirmed on the bench unit"; reason = "Owner card pick D-PORT; same default as InstrumentLink.tcpPort. Caveat: not yet confirmed on the bench unit or from a Keysight source."; removedOption = "No default port"; }
+                @Decision { decider = "owner"; decidedAt = "2026-12-22 15:48 UTC+8"; choice = "Default TCP port 5025 for the raw SCPI socket, confirmed on hardware (a DSO-X 2014A answered *IDN? on port 5025 and a through check passed)"; reason = "Owner card pick D-PORT; same default as InstrumentLink.tcpPort, confirmed on hardware."; removedOption = "No default port"; }
             }
             port lan : ~EthernetPort;
             port ch1 : ~AnalogPort;
@@ -1180,19 +1180,19 @@ package FraModel {
         requirement def ConfigWhileRunning {
             attribute requirementId = "FRA-SWP-15";
             subject s : SweepEngine;
-            doc /* A SweepConfig posted while a sweep runs shall be refused with an error event, and the running sweep shall stay unchanged. Status: PROPOSED (owner approval needed). */
+            doc /* A SweepConfig posted while a sweep runs shall be refused with an error event (a LinkEvent with kind error and a detail giving the reason), and the running sweep shall stay unchanged. Status: PROPOSED (owner approval needed). */
             doc /* Why: changing range, amplitude or channels in mid-sweep would mix two setups in one result. */
         }
         requirement def StartUsesLastConfig {
             attribute requirementId = "FRA-SWP-16";
             subject s : SweepEngine;
-            doc /* A start with no new setup shall use the last accepted SweepConfig, and shall be refused with an error event if no SweepConfig was ever accepted. Status: PROPOSED (owner approval needed). */
+            doc /* A start with no new setup shall use the last accepted SweepConfig, and shall be refused with an error event (a LinkEvent with kind error and a detail giving the reason) if no SweepConfig was ever accepted. Status: PROPOSED (owner approval needed). */
             doc /* Why: setup and start are separate messages (Decision on SweepEngine); a start without any setup has nothing to run. */
         }
         requirement def WorkerHostPortViaConfig {
             attribute requirementId = "FRA-SWP-17";
             subject s : SweepEngine;
-            doc /* The host address and TCP port of the instrument shall reach the worker only through SweepConfig.hostAddress and SweepConfig.tcpPort, posted before the connect request; a connect request with no accepted SweepConfig shall be refused with an error event. Status: PROPOSED (owner approval needed). */
+            doc /* The host address and TCP port of the instrument shall reach the worker only through SweepConfig.hostAddress and SweepConfig.tcpPort, posted before the connect request; a connect request with no accepted SweepConfig shall be refused with an error event (a LinkEvent with kind error and a detail giving the reason). Status: PROPOSED (owner approval needed). */
             doc /* Why: connect carries no address (Decision on SweepEngine); the CLI identify command posts a SweepConfig with host and port, then connect. */
         }
         requirement def EventsDrainAfterShutdown {
@@ -1377,6 +1377,45 @@ package FraModel {
             require constraint { gainDbReading <= toleranceDb and 0 - gainDbReading <= toleranceDb and phaseDegReading <= tolerancePhaseDeg and 0 - phaseDegReading <= tolerancePhaseDeg }
         }
 
+        // Bench through-check tool, outside the app (fra-v07-bench-check)
+        requirement def BenchToolStandalone {
+            attribute requirementId = "FRA-CHK-06";
+            subject b : BenchConfiguration;
+            attribute tcpPort : Natural = 5025;
+            attribute amplitude : ElectricPotentialDifferenceValue[0..1] = 1 [V];
+            doc /* The bench shall have a standalone command-line through-check script, separate from the PC application: it does not use or change the WorkerFacade or the SweepEngine, and it is not part of the app's worker, CLI or GUI. It shall take the scope host, an optional local source address to bind, the TCP port (default 5025), the amplitude in Vpp (default 1 Vpp) and a list of frequencies. */
+            doc /* Why: a quick check of the link, the WaveGen and the two channels on the bench, with no app build. Conflict note: FRA-LINK-08 and the Decision on SweepEngine say one worker owns the socket; this tool opens its own session, so it is explicitly outside the app and shall be run only while the app holds no session to the same instrument. */
+        }
+        requirement def BenchToolMeasure {
+            attribute requirementId = "FRA-CHK-07";
+            subject b : BenchConfiguration;
+            attribute phaseDeg : Real;
+            doc /* The bench tool shall set the WaveGen to a sine at the output load highImpedance (High-Z) and, for each frequency of the list, digitise CH1 (input, Ain) and CH2 (output, Aout), fit a sine to both records on the PC (the decision of FRA-ANA-01) and report per point the gain dB = 20*log10(Aout / Ain) and the phase wrapped to (-180, 180] (an exact -180 is reported as +180), as FRA-ANA-05. */
+            doc /* Why: the same sine-fit and wrap rules as the app, so a bench reading and an app reading of the same connection agree. */
+            require constraint { phaseDeg > -180 and phaseDeg <= 180 }
+        }
+        requirement def BenchToolThrough {
+            attribute requirementId = "FRA-CHK-08";
+            subject b : BenchConfiguration;
+            attribute gainDbReading : Real;
+            attribute phaseDegReading : Real;
+            attribute toleranceDb : Real = 0.1 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional default 0.1 dB for the bench tool through check: to be confirmed or changed."; }
+            }
+            attribute tolerancePhaseDeg : Real = 0.5 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional default 0.5 degrees for the bench tool through check: to be confirmed or changed."; }
+            }
+            doc /* For a through connection (DUT = wire, CH1 and CH2 on the same node) the bench tool shall report pass when the gain and the phase of every frequency point are within the gain tolerance (provisional default 0.1 dB) and the phase tolerance (provisional default 0.5 degrees) of 0 dB and 0 degrees, and fail otherwise. */
+            doc /* Why: a wire must read 0 dB and 0 degrees; the two tolerances are proposed defaults, marked provisional, and are separate from the open tolerances of FRA-CHK-05. */
+            require constraint { gainDbReading <= toleranceDb and 0 - gainDbReading <= toleranceDb and phaseDegReading <= tolerancePhaseDeg and 0 - phaseDegReading <= tolerancePhaseDeg }
+        }
+        requirement def BenchToolSafeOff {
+            attribute requirementId = "FRA-CHK-09";
+            subject b : BenchConfiguration;
+            doc /* The bench tool shall always switch the WaveGen output off at the end of a run, including after an error and after an interrupt, and shall report the scope's error queue. */
+            doc /* Why: an output left on can damage a DUT; the error queue shows a refused setting that a good-looking reading may hide. */
+        }
+
         // Command-line interface for scripted and agent control
         requirement def CliHeadless {
             attribute requirementId = "FRA-CLI-01";
@@ -1549,6 +1588,10 @@ package FraModel {
             requirement rcPhaseMatches : RcPhaseMatches;
             requirement selfCheckOwner : SelfCheckOwner;
             requirement throughReference : ThroughReference;
+            requirement benchToolStandalone : BenchToolStandalone;
+            requirement benchToolMeasure : BenchToolMeasure;
+            requirement benchToolThrough : BenchToolThrough;
+            requirement benchToolSafeOff : BenchToolSafeOff;
         }
         requirement def CliGroup {
             attribute requirementId = "FRA-CLI-00";
@@ -1659,6 +1702,10 @@ package FraModel {
         satisfy fraSystem.acquisition.probeRatioScaling by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.signalAnalysis.channelSkewCorrection by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.selfCheck.throughReference by System::bench.pc.scopeAcquisition;
+        satisfy fraSystem.selfCheck.benchToolStandalone by System::bench;
+        satisfy fraSystem.selfCheck.benchToolMeasure by System::bench;
+        satisfy fraSystem.selfCheck.benchToolThrough by System::bench;
+        satisfy fraSystem.selfCheck.benchToolSafeOff by System::bench;
         satisfy fraSystem.cli.cliHeadless by System::bench.pc.cliFrontEnd;
         satisfy fraSystem.cli.cliCommandSet by System::bench.pc.cliFrontEnd;
         satisfy fraSystem.cli.cliSweepOptions by System::bench.pc.cliFrontEnd;
@@ -1864,9 +1911,9 @@ package FraModel {
         verification def VerifyFrequencyList { subject s : SweepEngine; objective { verify fraSystem.sweep.frequencyList; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, check the list for several start, stop and density values, including stop on and off the grid. Pass: the list equals f_i of FRA-SWP-12 and ends at stop. */ }
         verification def VerifyPointOrder { subject s : SweepEngine; objective { verify fraSystem.sweep.pointOrder; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that logs its command order, with an injected AcquisitionFailed. Pass: the logged order equals FRA-SWP-13, and a retry repeats only the acquisition. */ }
         verification def VerifyLimitsRefuseWhenUnset { subject s : SweepEngine; objective { verify fraSystem.sweep.limitsRefuseWhenUnset; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, start with each limit unset in turn, then settings just above and just below each limit (amplitude range, DUT peak with the divider set and unset), once the limits are set. Pass: unset gives refusedLimitsUnset, a stimulus outside the limits gives refusedStimulusLimit, and values at the limit are accepted. */ }
-        verification def VerifyConfigWhileRunning { subject s : SweepEngine; objective { verify fraSystem.sweep.configWhileRunning; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, SweepConfig posted in each state of a running sweep. Pass: an error event, and the sweep continues with its first setup. */ }
-        verification def VerifyStartUsesLastConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.startUsesLastConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: start after a setup runs that setup; a second start with no new setup runs it again; start with no setup ever accepted gives an error event. */ }
-        verification def VerifyWorkerHostPortViaConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.workerHostPortViaConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, fake link recording the open request. Pass: after a SweepConfig with host and port and a connect request, the open request holds that host and port; connect with no setup gives an error event. */ }
+        verification def VerifyConfigWhileRunning { subject s : SweepEngine; objective { verify fraSystem.sweep.configWhileRunning; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, SweepConfig posted in each state of a running sweep. Pass: an error event (a LinkEvent with kind error and a detail giving the reason), and the sweep continues with its first setup. */ }
+        verification def VerifyStartUsesLastConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.startUsesLastConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: start after a setup runs that setup; a second start with no new setup runs it again; start with no setup ever accepted gives an error event (a LinkEvent with kind error and a detail giving the reason). */ }
+        verification def VerifyWorkerHostPortViaConfig { subject s : SweepEngine; objective { verify fraSystem.sweep.workerHostPortViaConfig; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, fake link recording the open request. Pass: after a SweepConfig with host and port and a connect request, the open request holds that host and port; connect with no setup gives an error event (a LinkEvent with kind error and a detail giving the reason). */ }
         verification def VerifyEventsDrainAfterShutdown { subject s : SweepEngine; objective { verify fraSystem.sweep.eventsDrainAfterShutdown; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, stop and shutdown during a sweep. Pass: after shutdown the drain still returns the events and the last SweepStatus, with outputStateUnknown as set by the safe stop. */ }
         verification def VerifyShutdownReturnsResult { subject s : SweepEngine; objective { verify fraSystem.sweep.shutdownReturnsResult; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, a worker that ends in time and one held busy past the wait. Pass: the result says ended for the first and timed out for the second. */ }
         verification def VerifySetupSettingsPersisted { subject s : SweepEngine; objective { verify fraSystem.sweep.setupSettingsPersisted; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host. Pass: the settings hold each named sweep setup value and both probe ratios; a fresh settings object has every value unset except the probe ratios (x1); a setup built from the settings equals the values saved. */ }
@@ -1887,6 +1934,10 @@ package FraModel {
         verification def VerifyProbeRatioScaling { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.probeRatioScaling; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with synthetic records, probe settings x1/x1, x10/x10 and x1/x10. Pass: vinAmpl and voutAmpl equal the scope value times that channel's own factor; the gain of x10/x10 equals that of x1/x1, and x1/x10 shows the 20 dB difference if one shared ratio were used. */ }
         verification def VerifyChannelSkewCorrection { subject a : ScopeAcquisition; objective { verify fraSystem.signalAnalysis.channelSkewCorrection; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with a synthetic delay of one channel and a stored correction. Pass: the corrected gain and phase equal raw minus correction, wrapped to (-180, 180], and the through-connection reading is about 0 dB and 0 degrees after the correction. */ }
         verification def VerifyThroughReference { subject a : ScopeAcquisition; objective { verify fraSystem.selfCheck.throughReference; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: bench, CH1 and CH2 on the same node with the same probe ratio. Pass: the reading is within the tolerances (OpenDecision) of 0 dB and 0 degrees at every sweep frequency, and the reading is stored as the correction. */ }
+        verification def VerifyBenchToolStandalone { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolStandalone; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, by inspection and a run with a simulated instrument. Pass: the script starts alone, takes host, optional source address, port, amplitude and frequency list, uses 5025 and 1 Vpp when they are not given, and imports no WorkerFacade or SweepEngine. */ }
+        verification def VerifyBenchToolMeasure { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolMeasure; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument with synthetic CH1 and CH2 records of known gain and phase. Pass: the WaveGen is set to a sine at High-Z, each frequency gives one gain dB = 20*log10(Aout / Ain) and one phase in (-180, 180] equal to the known values. */ }
+        verification def VerifyBenchToolThrough { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolThrough; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: bench with CH1 and CH2 on the same node, and host with synthetic points. Pass: every point within the gain and phase tolerances gives pass; one point outside either tolerance gives fail. */ }
+        verification def VerifyBenchToolSafeOff { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolSafeOff; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, with an injected error and an interrupt during a run. Pass: the last command sent is the WaveGen output off in the normal, error and interrupt cases, and the error queue of the scope is reported. */ }
         verification def VerifyCliHeadless { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliHeadless; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, with no display available. Pass: a sweep run from the CLI reaches the same point list, fail table responses and WaveGen-off as the same sweep from the GUI, no GUI window is created, and only one SweepEngine instance exists. */ }
         verification def VerifyCliCommandSet { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliCommandSet; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: each of identify, sweep, selfCheck, exportResults and status runs and writes a CliResult with its own command value. */ }
         verification def VerifyCliSweepOptions { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliSweepOptions; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: the same SweepConfig given as options and as a settings file gives the same sweep, and each setting just outside a rule of FRA-SWP-06, FRA-SWP-07 or FRA-SWP-14 is refused with the same StartRefusal as the GUI. */ }
