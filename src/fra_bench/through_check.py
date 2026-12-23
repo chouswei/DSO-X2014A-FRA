@@ -30,11 +30,30 @@ DEFAULT_PHASE_TOL_DEG = 0.5
 TIMEOUT_S = 10.0
 MAX_ERROR_READS = 32
 
+# FRA-CHK-10..11 bench guards. All numbers below are provisional: they follow the requirement text
+# as written, and the owner may revise them on the desk.
+ADC_RAIL_LOW = 0  # provisional: lowest 8 bit code, a clipped sample
+ADC_RAIL_HIGH = 255  # provisional: highest 8 bit code, a clipped sample
+MIN_AMPLITUDE_LSB = 8.0  # provisional: a fitted amplitude below this many counts is too small
+PROBE_RATIO = 1.0  # provisional: 1:1 probes on both channels
+SCREEN_DIVISIONS = 10.0  # provisional: divisions across the horizontal screen
+VERTICAL_DIVISIONS = 5.0  # provisional: vertical scale = amplitude Vpp / this many divisions
+CYCLES_ON_SCREEN = 5.0  # provisional: time scale is set so this many cycles fill the screen (min 2)
+POINTS_PER_RECORD = 1000  # provisional: waveform points per record
+
 # SCPI vocabulary used by this tool (same spellings as the instrument command table).
 CMD_CLEAR = "*CLS"
+CMD_OPC_QUERY = "*OPC?"
 CMD_FUNCTION_SINE = ":WGEN:FUNCtion SINusoid"
 CMD_LOAD_HIGH_Z = ":WGEN:OUTPut:LOAD ONEM"
+CMD_WAVEGEN_OFFSET = ":WGEN:VOLTage:OFFSet 0.0"
+CMD_OUTPUT_OFF = ":WGEN:OUTPut 0"
+CMD_OUTPUT_ON = ":WGEN:OUTPut 1"
+CMD_TRIGGER_MODE = ":TRIGger:MODE EDGE"
+CMD_TRIGGER_SOURCE = ":TRIGger:EDGE:SOURce CHANnel1"
 CMD_WAVEFORM_BYTE = ":WAVeform:FORMat BYTE"
+CMD_POINTS_MODE = ":WAVeform:POINts:MODE NORMal"
+CMD_POINTS_COUNT = f":WAVeform:POINts {POINTS_PER_RECORD}"
 CMD_DIGITIZE = ":DIGitize CHANnel1,CHANnel2"
 CMD_ERROR_QUERY = ":SYSTem:ERRor?"
 CMD_PREAMBLE_QUERY = ":WAVeform:PREamble?"
@@ -101,6 +120,7 @@ class SocketTransport:
 def _default_connect(host: str, port: int, source: str | None) -> Transport:
     source_address = (source, 0) if source else None
     sock = socket.create_connection((host, port), timeout=TIMEOUT_S, source_address=source_address)
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # small SCPI commands go out at once
     return SocketTransport(sock)
 
 
@@ -110,6 +130,16 @@ class Point:
     gain_db: float
     phase_deg: float
     passed: bool
+    # None for a normal point; else the reason: "clipped" or "too small" (FRA-CHK-10).
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class _Record:
+    amplitude_v: float
+    phase_rad: float
+    lsb_v: float
+    railed: bool
 
 
 @dataclass
@@ -185,21 +215,65 @@ def _parse_block(raw: bytes) -> bytes:
     return body
 
 
-def _read_channel(transport: Transport, channel: int, freq: float) -> tuple[float, float]:
+def _read_channel(transport: Transport, channel: int, freq: float) -> _Record:
     transport.write(f":WAVeform:SOURce CHANnel{channel}")
     xinc, yinc, yorigin, yref = _parse_preamble(transport.query(CMD_PREAMBLE_QUERY))
+    if yinc <= 0.0:
+        raise ProtocolError(f"bad vertical increment on CH{channel}")
     body = _parse_block(transport.query_block(CMD_DATA_QUERY))
     volts = [(byte - yref) * yinc + yorigin for byte in body]
-    return _fit_sine(volts, xinc, freq)
+    amplitude, phase = _fit_sine(volts, xinc, freq)
+    railed = any(byte in (ADC_RAIL_LOW, ADC_RAIL_HIGH) for byte in body)
+    return _Record(amplitude, phase, yinc, railed)
+
+
+def _point_error(records: Sequence[_Record]) -> str | None:
+    """FRA-CHK-10: a clipped record or a fitted amplitude under the minimum makes the point an error."""
+    if any(r.railed for r in records):
+        return "clipped"
+    if any(r.amplitude_v / r.lsb_v < MIN_AMPLITUDE_LSB for r in records):
+        return "too small"
+    return None
+
+
+def _time_scale_s(freq: float) -> float:
+    """FRA-CHK-11: seconds per division so that the screen holds CYCLES_ON_SCREEN cycles."""
+    return (CYCLES_ON_SCREEN / freq) / SCREEN_DIVISIONS
 
 
 def _setup(transport: Transport, amplitude: float) -> None:
+    """FRA-CHK-11: scope and WaveGen setup, sent once before the first point."""
     transport.write(CMD_CLEAR)
+    for channel in (1, 2):
+        transport.write(f":CHANnel{channel}:PROBe {PROBE_RATIO!r}")
+        transport.write(f":CHANnel{channel}:COUPling DC")
+        transport.write(f":CHANnel{channel}:OFFSet 0.0")
+        transport.write(f":CHANnel{channel}:SCALe {amplitude / VERTICAL_DIVISIONS!r}")
     transport.write(CMD_FUNCTION_SINE)
     transport.write(CMD_LOAD_HIGH_Z)
+    transport.write(CMD_WAVEGEN_OFFSET)
     transport.write(f":WGEN:VOLTage {amplitude!r}")
+    transport.write(CMD_TRIGGER_MODE)
+    transport.write(CMD_TRIGGER_SOURCE)
     transport.write(CMD_WAVEFORM_BYTE)
-    transport.write(":WGEN:OUTPut 1")
+    transport.write(CMD_POINTS_MODE)
+    transport.write(CMD_POINTS_COUNT)
+    transport.write(CMD_OUTPUT_ON)
+
+
+def _switch_off(transport: Transport, body_done: bool) -> None:
+    """FRA-CHK-12: output off, then wait for the instrument to confirm before the caller closes.
+
+    When the check body already failed, a failed confirmation must not hide that original error.
+    """
+    transport.write(CMD_OUTPUT_OFF)
+    try:
+        reply = transport.query(CMD_OPC_QUERY)
+        if reply.strip() != "1":
+            raise ProtocolError(f"output off not confirmed: {reply!r}")
+    except (OSError, ProtocolError):
+        if body_done:
+            raise
 
 
 def _drain_errors(transport: Transport) -> list[str]:
@@ -233,22 +307,28 @@ def run_through_check(
         raise ValueError("at least one frequency is required")
     points: list[Point] = []
     errors: list[str] = []
+    body_done = False
     try:
         _setup(transport, amplitude)
         for freq in frequencies:
             transport.write(f":WGEN:FREQuency {float(freq)!r}")
+            transport.write(f":TIMebase:SCALe {_time_scale_s(float(freq))!r}")
             transport.write(CMD_DIGITIZE)
-            amp_in, phase_in = _read_channel(transport, 1, freq)
-            amp_out, phase_out = _read_channel(transport, 2, freq)
-            if amp_in <= 0.0:
+            rec_in = _read_channel(transport, 1, freq)
+            rec_out = _read_channel(transport, 2, freq)
+            if rec_in.amplitude_v <= 0.0:
                 raise ProtocolError(f"no input signal on CH1 at {freq:g} Hz")
+            amp_in, amp_out = rec_in.amplitude_v, rec_out.amplitude_v
             gain_db = 20.0 * math.log10(amp_out / amp_in) if amp_out > 0.0 else float("-inf")
-            phase_deg = wrap_phase_deg(math.degrees(phase_out - phase_in))
-            passed = abs(gain_db) <= gain_tol_db and abs(phase_deg) <= phase_tol_deg
-            points.append(Point(float(freq), gain_db, phase_deg, passed))
+            phase_deg = wrap_phase_deg(math.degrees(rec_out.phase_rad - rec_in.phase_rad))
+            error = _point_error((rec_in, rec_out))
+            in_tolerance = abs(gain_db) <= gain_tol_db and abs(phase_deg) <= phase_tol_deg
+            passed = error is None and in_tolerance
+            points.append(Point(float(freq), gain_db, phase_deg, passed, error))
         errors = _drain_errors(transport)
+        body_done = True
     finally:
-        transport.write(":WGEN:OUTPut 0")
+        _switch_off(transport, body_done)
     verdict = all(p.passed for p in points) and not errors
     return ThroughResult(passed=verdict, points=points, instrument_errors=errors)
 
@@ -313,7 +393,10 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 def _report(result: ThroughResult) -> None:
     print("freq_Hz     gain_dB   phase_deg  result")
     for p in result.points:
-        label = "PASS" if p.passed else "FAIL"
+        if p.error is not None:
+            label = f"ERROR ({p.error})"
+        else:
+            label = "PASS" if p.passed else "FAIL"
         print(f"{p.frequency_hz:<10g}  {p.gain_db:+8.3f}  {p.phase_deg:+9.3f}  {label}")
     for err in result.instrument_errors:
         print(f"instrument error: {err}")
