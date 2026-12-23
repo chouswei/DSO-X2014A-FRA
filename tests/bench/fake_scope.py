@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
@@ -48,10 +49,20 @@ def _pattern(template: str) -> re.Pattern[str]:
     return re.compile("^" + out + "$", re.IGNORECASE)
 
 
+# Commands the bench guard tests (FRA-CHK-11) look for that the project SCPI table does not list.
+# Spellings are from the 2000 X-Series programmer's guide.
+_EXTRA = {
+    "channelCouplingSet": ":CHANnel{channel}:COUPling {mode}",
+    "channelOffsetSet": ":CHANnel{channel}:OFFSet {offset}",
+    "triggerModeSet": ":TRIGger:MODE {mode}",
+    "triggerEdgeSourceSet": ":TRIGger:EDGE:SOURce {source}",
+    "waveformPointsMode": ":WAVeform:POINts:MODE {mode}",
+}
+
 _PATTERNS = [
     (cid, _pattern(t))
-    for cid in _USED
-    for t in {SCPI_TABLE[cid].template, short_form(SCPI_TABLE[cid].template)}
+    for cid, tpl in [*((c, SCPI_TABLE[c].template) for c in _USED), *_EXTRA.items()]
+    for t in {tpl, short_form(tpl)}
 ]
 
 
@@ -83,6 +94,11 @@ class FakeScope:
     fail_with: BaseException = field(default_factory=lambda: ConnectionError("link lost"))
     events: list[Event] = field(default_factory=list)
     closed: bool = False
+    # Bench guard options (FRA-CHK-10..12):
+    rail: Mapping[float, tuple[int, int]] = field(default_factory=dict)  # freq -> (channel, byte)
+    lsb_v: float | None = None  # fixed volts per count (a large value gives few counts)
+    reply_delay_s: float = 0.0  # delay of the first *OPC? / :SYST:ERR? reply after output off
+    timeline: list[str] = field(default_factory=list)  # "off", "confirm", "close" in order
 
     def __post_init__(self) -> None:
         self._freq = 0.0
@@ -94,6 +110,7 @@ class FakeScope:
         self.output_state = "0"
         self.load = ""
         self.function = ""
+        self._off_pending = False
 
     # -- helpers the tests read --------------------------------------------------------------
     @property
@@ -134,6 +151,7 @@ class FakeScope:
         return b"#" + str(len(n)).encode() + n.encode() + data + b"\n"
 
     def close(self) -> None:
+        self.timeline.append("close")
         self.closed = True
 
     # -- internals ---------------------------------------------------------------------------
@@ -158,10 +176,17 @@ class FakeScope:
             self.load = params["load"].upper()
         elif cid == "wgenOutputSet":
             self.output_state = params["state"].upper()
+            if self.output_state in ("0", "OFF"):
+                self._off_pending = True
+                self.timeline.append("off")
         elif cid == "waveformSource":
             self._source = int(params["channel"])
         elif cid == "digitize":
             self._acquire()
+        elif kind == "query" and cid in ("operationComplete", "errorQuery") and self._off_pending:
+            time.sleep(self.reply_delay_s)  # the instrument answers only when it is done
+            self._off_pending = False
+            self.timeline.append("confirm")
         return ev
 
     @staticmethod
@@ -179,12 +204,14 @@ class FakeScope:
         phi = math.radians(self._at(self.phase_deg, f))
         dt = CYCLES / (f * POINTS)
         for ch, amp, ph in ((1, a_in, 0.0), (2, a_out, phi)):
-            yinc = (amp + OFFSET_V) * 1.1 / 127.0
+            yinc = self.lsb_v or (amp + OFFSET_V) * 1.1 / 127.0
             self._yinc[ch] = yinc
             vals = []
             for k in range(POINTS):
                 v = OFFSET_V + amp * math.cos(2 * math.pi * f * k * dt + ph)
                 vals.append(max(0, min(255, round(v / yinc) + Y_REF)))
+            if f in self.rail and self.rail[f][0] == ch:
+                vals[5] = self.rail[f][1]
             self._records[ch] = bytes(vals)
         self._dt = dt
 

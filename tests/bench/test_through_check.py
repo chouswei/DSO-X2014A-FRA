@@ -304,9 +304,9 @@ def test_fra_chk_08_report_lists_every_point_and_verdict(capsys):
 # FRA-CHK-09: safe off, error queue
 # ---------------------------------------------------------------------------------------------
 def assert_last_is_output_off(scope: FakeScope) -> None:
-    last = scope.last_event()
+    # FRA-CHK-12: the output-off confirmation is a query, so judge the last write (state change)
+    last = [e for e in scope.events if e.kind == "write"][-1]
     assert last.id == "wgenOutputSet" and last.params["state"] == "0", last
-    assert last.kind == "write"
     assert scope.output_state == "0"
 
 
