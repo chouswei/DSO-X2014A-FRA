@@ -1412,8 +1412,38 @@ package FraModel {
         requirement def BenchToolSafeOff {
             attribute requirementId = "FRA-CHK-09";
             subject b : BenchConfiguration;
-            doc /* The bench tool shall always switch the WaveGen output off at the end of a run, including after an error and after an interrupt, and shall report the scope's error queue. */
+            doc /* The bench tool shall always switch the WaveGen output off at the end of a run, including after an error and after an interrupt, and shall report the scope's error queue. The off command is confirmed before the socket closes (FRA-CHK-12). */
             doc /* Why: an output left on can damage a DUT; the error queue shows a refused setting that a good-looking reading may hide. */
+        }
+        requirement def BenchToolClipGuard {
+            attribute requirementId = "FRA-CHK-10";
+            subject b : BenchConfiguration;
+            attribute minLsbCount : Natural = 8 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional minimum fitted amplitude of 8 LSB of the 8-bit sample for a valid bench tool record: to be confirmed or changed."; }
+            }
+            doc /* The bench tool shall treat a record as invalid when any sample is at the ADC rail (byte value 0 or 255) or when the fitted amplitude is below the minimum count of LSBs (provisional 8 LSB). An invalid record makes its point an error: the tool reports that point as an error with the reason (clipped or too small), and the check cannot report pass while any point is an error. */
+            doc /* Why: a clipped or tiny record still fits a sine, so a good-looking gain or phase can hide a saturated or noise-limited reading; the check must not pass on it. */
+        }
+        requirement def BenchToolScopeSetup {
+            attribute requirementId = "FRA-CHK-11";
+            subject b : BenchConfiguration;
+            attribute vppPerDivisionDivisor : Real = 5 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional vertical scale of amplitude Vpp / 5 per division (0.2 V/div at 1 Vpp): to be confirmed or changed."; }
+            }
+            attribute cyclesOnScreen : Natural = 5 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional 5 stimulus cycles across the screen per frequency, time scale per division = (5 / f) / 10 s, at least 2 cycles required: to be confirmed or changed."; }
+            }
+            attribute recordPointCount : Natural = 1000 {
+                @Common::OpenDecision { decider = "owner"; question = "Provisional record length of 1000 points: to be confirmed or changed."; }
+            }
+            doc /* Before the first point the bench tool shall set, on both channels, probe ratio 1:1, DC coupling, offset 0 and a vertical scale fitted to the stimulus amplitude (provisional: amplitude in Vpp divided by 5 per division, so 0.2 V per division at 1 Vpp); the WaveGen to a sine, High-Z load and offset 0; the trigger to edge mode with source CH1; and the waveform transfer to BYTE format, normal points mode, 1000 points. For each frequency f it shall set the time scale so that the screen holds at least 2 cycles (provisional: 5 cycles, time scale per division = (5 / f) / 10 s). */
+            doc /* Why: the reading must not depend on whatever the scope was left set to; a fixed, stated setup makes a bench reading repeatable and keeps the record inside the ADC range. */
+        }
+        requirement def BenchToolOffConfirmed {
+            attribute requirementId = "FRA-CHK-12";
+            subject b : BenchConfiguration;
+            doc /* After the WaveGen output-off command the bench tool shall wait for it to complete (an *OPC? reply or a :SYST:ERR? read) before it closes the socket, on the normal path, the error path and the interrupt path. Output off stays the last state-changing command of a run. */
+            doc /* Why: closing the socket right after the command can drop it before the instrument has acted, which leaves the output on (FRA-CHK-09). */
         }
 
         // Command-line interface for scripted and agent control
@@ -1592,6 +1622,9 @@ package FraModel {
             requirement benchToolMeasure : BenchToolMeasure;
             requirement benchToolThrough : BenchToolThrough;
             requirement benchToolSafeOff : BenchToolSafeOff;
+            requirement benchToolClipGuard : BenchToolClipGuard;
+            requirement benchToolScopeSetup : BenchToolScopeSetup;
+            requirement benchToolOffConfirmed : BenchToolOffConfirmed;
         }
         requirement def CliGroup {
             attribute requirementId = "FRA-CLI-00";
@@ -1706,6 +1739,9 @@ package FraModel {
         satisfy fraSystem.selfCheck.benchToolMeasure by System::bench;
         satisfy fraSystem.selfCheck.benchToolThrough by System::bench;
         satisfy fraSystem.selfCheck.benchToolSafeOff by System::bench;
+        satisfy fraSystem.selfCheck.benchToolClipGuard by System::bench;
+        satisfy fraSystem.selfCheck.benchToolScopeSetup by System::bench;
+        satisfy fraSystem.selfCheck.benchToolOffConfirmed by System::bench;
         satisfy fraSystem.cli.cliHeadless by System::bench.pc.cliFrontEnd;
         satisfy fraSystem.cli.cliCommandSet by System::bench.pc.cliFrontEnd;
         satisfy fraSystem.cli.cliSweepOptions by System::bench.pc.cliFrontEnd;
@@ -1938,6 +1974,9 @@ package FraModel {
         verification def VerifyBenchToolMeasure { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolMeasure; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument with synthetic CH1 and CH2 records of known gain and phase. Pass: the WaveGen is set to a sine at High-Z, each frequency gives one gain dB = 20*log10(Aout / Ain) and one phase in (-180, 180] equal to the known values. */ }
         verification def VerifyBenchToolThrough { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolThrough; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: bench with CH1 and CH2 on the same node, and host with synthetic points. Pass: every point within the gain and phase tolerances gives pass; one point outside either tolerance gives fail. */ }
         verification def VerifyBenchToolSafeOff { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolSafeOff; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, with an injected error and an interrupt during a run. Pass: the last command sent is the WaveGen output off in the normal, error and interrupt cases, and the error queue of the scope is reported. */ }
+        verification def VerifyBenchToolClipGuard { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolClipGuard; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument with synthetic records. Pass: a record with a sample at byte 0 or 255, and a record whose fitted amplitude is under the minimum LSB count, each give an error point with a reason; a run holding such a point never reports pass; a clean record gives a normal point. */ }
+        verification def VerifyBenchToolScopeSetup { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolScopeSetup; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that records the commands it receives. Pass: before the first point both channels get probe 1:1, DC coupling, offset 0 and the fitted vertical scale; the WaveGen gets sine, High-Z and offset 0; the trigger gets edge mode and source CH1; the waveform transfer gets BYTE, normal points mode and 1000 points; each frequency gets a time scale giving at least 2 cycles on screen. */ }
+        verification def VerifyBenchToolOffConfirmed { subject b : BenchConfiguration; objective { verify fraSystem.selfCheck.benchToolOffConfirmed; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that delays its reply. Pass: on the normal, error and interrupt paths the socket closes only after the *OPC? reply or the :SYST:ERR? read that follows the output-off command, and output off is the last state-changing command sent. */ }
         verification def VerifyCliHeadless { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliHeadless; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument, with no display available. Pass: a sweep run from the CLI reaches the same point list, fail table responses and WaveGen-off as the same sweep from the GUI, no GUI window is created, and only one SweepEngine instance exists. */ }
         verification def VerifyCliCommandSet { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliCommandSet; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: each of identify, sweep, selfCheck, exportResults and status runs and writes a CliResult with its own command value. */ }
         verification def VerifyCliSweepOptions { subject c : CliFrontEnd; objective { verify fraSystem.cli.cliSweepOptions; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument. Pass: the same SweepConfig given as options and as a settings file gives the same sweep, and each setting just outside a rule of FRA-SWP-06, FRA-SWP-07 or FRA-SWP-14 is refused with the same StartRefusal as the GUI. */ }
