@@ -57,15 +57,23 @@ class SmokeReport:
             {"name": s.name, "ok": s.ok, "returncode": s.returncode, "detail": s.detail} for s in self.steps]}
 
 
+def _get_ci(env: Mapping[str, str], key: str) -> str | None:
+    """Case-insensitive lookup: dict(os.environ) on Windows has upper-case keys (SYSTEMROOT), which the exe needs."""
+    for k, v in env.items():
+        if k.lower() == key.lower():
+            return v
+    return None
+
+
 def windows_system_dirs(env: Mapping[str, str] | None = None) -> list[str]:
-    root = (env if env is not None else os.environ).get("SystemRoot") or "C:\\Windows"
+    root = _get_ci(env if env is not None else os.environ, "SystemRoot") or "C:\\Windows"
     # Not the SystemRoot folder itself: the runner image keeps the Python launcher (py.exe) there.
     return [f"{root}\\System32", f"{root}\\System32\\Wbem"]
 
 
 def scrubbed_env(base_env: Mapping[str, str], system_dirs: Sequence[str],
                  config_dir: Path | str) -> dict[str, str]:
-    env = {k: base_env[k] for k in _KEPT if k in base_env}
+    env = {k: v for k in _KEPT if (v := _get_ci(base_env, k)) is not None}
     env["PATH"] = os.pathsep.join(system_dirs)
     env["APPDATA"] = str(config_dir)
     env["XDG_CONFIG_HOME"] = str(config_dir)

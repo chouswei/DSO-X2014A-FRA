@@ -134,3 +134,11 @@ def test_t9_the_no_python_detail_names_the_file_found(tmp_path: Path) -> None:
     (pydir / "python3").chmod(0o755)
     report = smoke.run_smoke(standin_exe(tmp_path), system_dirs=[str(pydir)], timeout=30.0)
     assert str(pydir / "python3") in report.steps[0].detail
+
+
+def test_t9_scrubbed_env_keeps_systemroot_when_the_base_keys_are_upper_case(tmp_path: Path) -> None:
+    """dict(os.environ) on Windows has upper-case keys; losing SystemRoot made Winsock fail (WinError 10106) in the exe."""
+    smoke = load_smoke()
+    env = smoke.scrubbed_env({"SYSTEMROOT": "C:\\Windows", "WINDIR": "C:\\Windows", "TEMP": "/t"}, ["/s"], tmp_path)
+    assert env["SystemRoot"] == "C:\\Windows" and env["windir"] == "C:\\Windows" and env["TEMP"] == "/t"
+    assert smoke.windows_system_dirs({"SYSTEMROOT": "D:\\W"})[0] == "D:\\W\\System32"
