@@ -32,8 +32,9 @@ MAX_ERROR_READS = 32
 
 # FRA-CHK-10..11 bench guards. All numbers below are provisional: they follow the requirement text
 # as written, and the owner may revise them on the desk.
-ADC_RAIL_LOW = 0  # provisional: lowest 8 bit code, a clipped sample
-ADC_RAIL_HIGH = 255  # provisional: highest 8 bit code, a clipped sample
+HOLE_CODE = 0  # byte 0 in a record: a hole (no valid sample), FRA-CHK-10
+CLIP_LOW_CODE = 1  # provisional: code 1, a clipped sample (exact code only, no margin)
+CLIP_HIGH_CODE = 255  # provisional: code 255, a clipped sample (exact code only, no margin)
 MIN_AMPLITUDE_LSB = 8.0  # provisional: a fitted amplitude below this many counts is too small
 PROBE_RATIO = 1.0  # provisional: 1:1 probes on both channels
 SCREEN_DIVISIONS = 10.0  # provisional: divisions across the horizontal screen
@@ -51,6 +52,8 @@ CMD_OUTPUT_OFF = ":WGEN:OUTPut 0"
 CMD_OUTPUT_ON = ":WGEN:OUTPut 1"
 CMD_TRIGGER_MODE = ":TRIGger:MODE EDGE"
 CMD_TRIGGER_SOURCE = ":TRIGger:EDGE:SOURce CHANnel1"
+CMD_ACQUIRE_TYPE = ":ACQuire:TYPE NORMal"  # FRA-CHK-11: normal acquisition, never average or high-res
+CMD_WAVEFORM_UNSIGNED = ":WAVeform:UNSigned ON"  # FRA-CHK-11: unsigned byte codes 0..255
 CMD_WAVEFORM_BYTE = ":WAVeform:FORMat BYTE"
 CMD_POINTS_MODE = ":WAVeform:POINts:MODE NORMal"
 CMD_POINTS_COUNT = f":WAVeform:POINts {POINTS_PER_RECORD}"
@@ -130,7 +133,7 @@ class Point:
     gain_db: float
     phase_deg: float
     passed: bool
-    # None for a normal point; else the reason: "clipped" or "too small" (FRA-CHK-10).
+    # None for a normal point; else the reason: "hole", "clipped" or "too small" (FRA-CHK-10).
     error: str | None = None
 
 
@@ -139,7 +142,8 @@ class _Record:
     amplitude_v: float
     phase_rad: float
     lsb_v: float
-    railed: bool
+    hole: bool
+    clipped: bool
 
 
 @dataclass
@@ -223,13 +227,19 @@ def _read_channel(transport: Transport, channel: int, freq: float) -> _Record:
     body = _parse_block(transport.query_block(CMD_DATA_QUERY))
     volts = [(byte - yref) * yinc + yorigin for byte in body]
     amplitude, phase = _fit_sine(volts, xinc, freq)
-    railed = any(byte in (ADC_RAIL_LOW, ADC_RAIL_HIGH) for byte in body)
-    return _Record(amplitude, phase, yinc, railed)
+    hole = any(byte == HOLE_CODE for byte in body)
+    clipped = any(byte in (CLIP_LOW_CODE, CLIP_HIGH_CODE) for byte in body)
+    return _Record(amplitude, phase, yinc, hole, clipped)
 
 
 def _point_error(records: Sequence[_Record]) -> str | None:
-    """FRA-CHK-10: a clipped record or a fitted amplitude under the minimum makes the point an error."""
-    if any(r.railed for r in records):
+    """FRA-CHK-10: the reason an error point is an error, in order: hole, clipped, too small.
+
+    A zero or tiny fitted amplitude (including a flat line) is "too small", never a protocol fault.
+    """
+    if any(r.hole for r in records):
+        return "hole"
+    if any(r.clipped for r in records):
         return "clipped"
     if any(r.amplitude_v / r.lsb_v < MIN_AMPLITUDE_LSB for r in records):
         return "too small"
@@ -255,7 +265,9 @@ def _setup(transport: Transport, amplitude: float) -> None:
     transport.write(f":WGEN:VOLTage {amplitude!r}")
     transport.write(CMD_TRIGGER_MODE)
     transport.write(CMD_TRIGGER_SOURCE)
+    transport.write(CMD_ACQUIRE_TYPE)
     transport.write(CMD_WAVEFORM_BYTE)
+    transport.write(CMD_WAVEFORM_UNSIGNED)
     transport.write(CMD_POINTS_MODE)
     transport.write(CMD_POINTS_COUNT)
     transport.write(CMD_OUTPUT_ON)
@@ -317,12 +329,15 @@ def run_through_check(
             transport.write(CMD_DIGITIZE)
             rec_in = _read_channel(transport, 1, freq)
             rec_out = _read_channel(transport, 2, freq)
-            if rec_in.amplitude_v <= 0.0:
-                raise ProtocolError(f"no input signal on CH1 at {freq:g} Hz")
-            amp_in, amp_out = rec_in.amplitude_v, rec_out.amplitude_v
-            gain_db = 20.0 * math.log10(amp_out / amp_in) if amp_out > 0.0 else float("-inf")
-            phase_deg = wrap_phase_deg(math.degrees(rec_out.phase_rad - rec_in.phase_rad))
             error = _point_error((rec_in, rec_out))
+            if rec_in.amplitude_v > 0.0:
+                amp_in, amp_out = rec_in.amplitude_v, rec_out.amplitude_v
+                gain_db = 20.0 * math.log10(amp_out / amp_in) if amp_out > 0.0 else float("-inf")
+                phase_deg = wrap_phase_deg(math.degrees(rec_out.phase_rad - rec_in.phase_rad))
+            else:
+                # no CH1 signal (a flat line): the point is "too small"; gain and phase are not defined
+                gain_db = float("nan")
+                phase_deg = float("nan")
             in_tolerance = abs(gain_db) <= gain_tol_db and abs(phase_deg) <= phase_tol_deg
             passed = error is None and in_tolerance
             points.append(Point(float(freq), gain_db, phase_deg, passed, error))
