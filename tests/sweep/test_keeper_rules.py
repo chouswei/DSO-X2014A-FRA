@@ -137,7 +137,7 @@ def test_fra_swp_09_a_wavegen_timeout_without_a_lost_event_is_a_command_timeout(
         assert r.last is not None and r.last.lastFault is SweepFault.commandTimeout
 
 
-PROBE_CMD_RE = re.compile(r"^:CHAN(\d+):PROB\w*\s+(\S+)$", re.IGNORECASE)
+PROBE_CMD_RE = re.compile(r"^:CHANnel(\d+):PROBe\s+(\S+)$", re.IGNORECASE)
 
 
 def test_fra_swp_13_only_probe_ratio_1_is_ever_sent() -> None:
