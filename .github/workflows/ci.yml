@@ -16,27 +16,34 @@ jobs:
   ubuntu:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -e ".[dev]"
+      # System libraries Qt (PySide6) needs to start headless on the runner image.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libglib2.0-0
+      - run: python -m pip install -e ".[dev,gui]"
       - run: ruff check .
       - run: python -m mypy
-      - run: python -m pytest -q
+      # -rs lists every skipped test: tests/gui must not appear there.
+      - run: python -m pytest -q -rs
 
   windows:
     # Windows Server, approximates Windows 11. Pinned to an exact image so the image does not drift.
     # The real Windows 11 proof is a manual smoke run of the built exe.
     runs-on: windows-2025
     timeout-minutes: 10
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -q
+      - run: python -m pip install -e ".[dev,gui]"
+      - run: python -m pytest -q -rs
