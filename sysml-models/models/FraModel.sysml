@@ -1237,6 +1237,12 @@ package FraModel {
             doc /* Before acquiring, the acquisition shall set the scope acquire type to NORMal (:ACQuire:TYPE NORMal, Programmer's Guide p.215) and the waveform data to unsigned (:WAVeform:UNSigned ON, p.755), in BYTE format, so that the codes 0x00, 0x01 and 0xFF mean hole, clipped low and clipped high (FRA-ACQ-05, FRA-ACQ-06). The acquisition shall never use the scope acquire types AVERage or HRESolution: averaging stays on the PC (FRA-SWP-05). */
             doc /* Why: owner decision 2026-12-24. The special codes of p.737 hold only for unsigned data, and a scope-side average could hide a partly clipped sample and would put holes where no data came. */
         }
+        requirement def ScopeProbeHold {
+            attribute requirementId = "FRA-ACQ-13";
+            subject a : ScopeAcquisition;
+            doc /* After a successful link open and after any reset (*RST, ResetRequested or a reconnect), before the first acquisition, the acquisition shall set the scope's own probe ratio to 1 on both channels it uses (:CHANnel<n>:PROBe 1, Programmer's Guide p.248), so that the probe ratio is applied once, in software (FRA-ACQ-10). */
+            doc /* Why: owner decision 2026-12-24. A scope left at another probe setting would scale each reading a second time, once by the scope and once by the software; holding the scope at 1 avoids that double scaling. */
+        }
         requirement def FrequencyList {
             attribute requirementId = "FRA-SWP-12";
             subject s : SweepEngine;
@@ -1350,7 +1356,7 @@ package FraModel {
             attribute outputFactor : Real;
             attribute vinAmpl : ElectricPotentialDifferenceValue;
             attribute voutAmpl : ElectricPotentialDifferenceValue;
-            doc /* The acquisition shall scale each channel's amplitude by that channel's own probe ratio (inputFactor = 1 for x1 and 10 for x10, from AcquireRequest.inputProbe; outputFactor likewise from outputProbe), vinAmpl = vinScope * inputFactor and voutAmpl = voutScope * outputFactor, and shall never use one shared ratio for both channels. */
+            doc /* The acquisition shall scale each channel's amplitude by that channel's own probe ratio (inputFactor = 1 for x1 and 10 for x10, from AcquireRequest.inputProbe; outputFactor likewise from outputProbe), vinAmpl = vinScope * inputFactor and voutAmpl = voutScope * outputFactor, and shall never use one shared ratio for both channels. The scope's own probe setting is held at 1 on both channels, so the ratio is applied once, in software (FRA-ACQ-13). */
             doc /* Why: gain = voutAmpl / vinAmpl cancels the probe ratio only when the two ratios are equal; with x1 on one channel and x10 on the other, a shared ratio gives a gain error of 20 dB. Probe and cable loading of the DUT stays open (BenchConfiguration.probeLoading). */
             require constraint { vinAmpl == vinScope * inputFactor and voutAmpl == voutScope * outputFactor }
         }
@@ -1563,6 +1569,7 @@ package FraModel {
             requirement probeRatioScaling : ProbeRatioScaling;
             requirement probeRatioDefault : ProbeRatioDefault;
             requirement acquireModeSetup : AcquireModeSetup;
+            requirement scopeProbeHold : ScopeProbeHold;
         }
         requirement def AnalysisGroup {
             attribute requirementId = "FRA-ANA-00";
@@ -1740,6 +1747,7 @@ package FraModel {
         satisfy fraSystem.selfCheck.selfCheckOwner by System::bench.pc.selfCheck;
         satisfy fraSystem.acquisition.samplingRule by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.acquisition.probeRatioScaling by System::bench.pc.scopeAcquisition;
+        satisfy fraSystem.acquisition.scopeProbeHold by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.signalAnalysis.channelSkewCorrection by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.selfCheck.throughReference by System::bench.pc.scopeAcquisition;
         satisfy fraSystem.selfCheck.benchToolStandalone by System::bench;
@@ -1963,6 +1971,7 @@ package FraModel {
         verification def VerifyWaveGenReadBack { subject w : WaveGenControl; objective { verify fraSystem.stimulus.waveGenReadBack; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated WaveGen that rounds the set frequency. Pass: OutputReply.actualFrequency is the rounded value, and the point and the record of that frequency hold it as actualFrequency while frequency stays the requested one. */ }
         verification def VerifyScpiReplyTextOrBlock { subject l : InstrumentLink; objective { verify fraSystem.link.scpiReplyTextOrBlock; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument answering one text query and one waveform block. Pass: the text reply has text and no data; the block reply has the bytes in data (without the block header) and no text. */ }
         verification def VerifyAcquireModeSetup { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.acquireModeSetup; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that records the commands. Pass: :ACQuire:TYPE NORMal and :WAVeform:UNSigned ON are sent before the first acquisition, and no AVERage or HRESolution command is sent. */ }
+        verification def VerifyScopeProbeHold { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.scopeProbeHold; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that records the commands. Pass: after a successful link open, and again after *RST, ResetRequested and a reconnect, and before the first acquisition, :CHANnel<n>:PROBe 1 is sent for each of the two channels in use, and no other probe value is ever sent. */ }
         verification def VerifyProbeRatioDefault { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.probeRatioDefault; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, SweepConfig with no probe ratio given. Pass: both inputProbe and outputProbe are x1. */ }
         verification def VerifyClippedFlag { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.clippedFlag; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with a synthetic clipped record. Pass: the point is kept with clipped = true and exported with its clipped column set. */ }
         verification def VerifyPhasorRatio { subject a : ScopeAcquisition; objective { verify fraSystem.signalAnalysis.phasorRatio; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with synthetic phasors near +180 and -180 degrees, and at exactly -180. Pass: the phase is always in (-180, 180] and an exact -180 is reported as +180. */ }

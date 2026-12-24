@@ -294,10 +294,15 @@ package DsoX2014AScope {
     action def LinkOpenSequence {
         doc /* Owner decision (clear at link open), part 1: *CLS at link open. *CLS empties the
              * 30-deep error queue (PG p.142), so later :SYSTem:ERRor? reads report this
-             * session only. Then *IDN? to check model. */
+             * session only. Then *IDN? to check model. Then the probe hold (FRA-ACQ-13, owner decision
+             * 2026-12-24): chanProbe = 1 on both channels in use, so the probe ratio is applied
+             * once, in software (FRA-ACQ-10). The same step is repeated after any reset (*RST,
+             * ResetRequested, reconnect), before the first acquisition. */
         action sendClear;     // *CLS
         action readIdentity;  // *IDN?
+        action holdProbeRatio;  // :CHANnel<n>:PROBe 1 per channel in use (chanProbe = 1)
         first sendClear then readIdentity;
+        first readIdentity then holdProbeRatio;
     }
     action def SafeOffSequence {
         doc /* Owner decision (error read after safe-off), part 2: keep the error-queue read after safe-off.
