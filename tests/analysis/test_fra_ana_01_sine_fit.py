@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 
 import pytest
-from fra.analysis import SineFit, fit_sine
 
+from fra.analysis import SineFit, fit_sine
 from fra.contracts.items import WaveformRecord
 from tests.analysis.helpers import angle_diff_deg, make_record
 

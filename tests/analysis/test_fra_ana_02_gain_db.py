@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 
 import pytest
-from fra.analysis import fit_sine, gain_db
 
+from fra.analysis import fit_sine, gain_db
 from tests.analysis.helpers import make_record
 
 

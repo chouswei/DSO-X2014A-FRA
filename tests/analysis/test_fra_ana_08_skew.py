@@ -7,8 +7,8 @@ from __future__ import annotations
 import math
 
 import pytest
-from fra.analysis import CorrectedResult, apply_channel_correction, measure_point
 
+from fra.analysis import CorrectedResult, apply_channel_correction, measure_point
 from fra.contracts.items import SkewCorrection
 from tests.analysis.helpers import angle_diff_deg, make_record
 

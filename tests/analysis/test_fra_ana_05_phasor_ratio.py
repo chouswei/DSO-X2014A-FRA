@@ -8,8 +8,8 @@ import cmath
 import math
 
 import pytest
-from fra.analysis import average_phasors, measure_point, wrap_phase_deg
 
+from fra.analysis import average_phasors, measure_point, wrap_phase_deg
 from fra.contracts.items import MeasurementPoint
 from tests.analysis.helpers import angle_diff_deg, make_record
 

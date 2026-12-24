@@ -6,8 +6,8 @@ from __future__ import annotations
 import math
 
 import pytest
-from fra.analysis import ThresholdUnset, measure_point
 
+from fra.analysis import ThresholdUnset, measure_point
 from tests.analysis.helpers import make_record
 
 F = 2000.0
