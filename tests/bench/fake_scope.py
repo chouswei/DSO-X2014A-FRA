@@ -59,9 +59,16 @@ _EXTRA = {
     "waveformPointsMode": ":WAVeform:POINts:MODE {mode}",
 }
 
+# FRA-CHK-11 / FRA-ACQ-12 (SCOPEFIX-1 adds these two to the project table; SCOPEFIX-3 tests assert the
+# bench strings equal the table entries, tests/contracts/test_scopefix_bench_strings.py).
+_ACQUIRE = {
+    "acquireTypeSet": ":ACQuire:TYPE NORMal",
+    "waveformUnsignedSet": ":WAVeform:UNSigned ON",
+}
+
 _PATTERNS = [
     (cid, _pattern(t))
-    for cid, tpl in [*((c, SCPI_TABLE[c].template) for c in _USED), *_EXTRA.items()]
+    for cid, tpl in [*((c, SCPI_TABLE[c].template) for c in _USED), *_EXTRA.items(), *_ACQUIRE.items()]
     for t in {tpl, short_form(tpl)}
 ]
 
@@ -96,6 +103,8 @@ class FakeScope:
     closed: bool = False
     # Bench guard options (FRA-CHK-10..12):
     rail: Mapping[float, tuple[int, int]] = field(default_factory=dict)  # freq -> (channel, byte)
+    hole: Mapping[float, int] = field(default_factory=dict)  # freq -> channel: one byte-0 sample (a hole)
+    flat: tuple[int, ...] = ()  # channels that read a flat line (no signal at all)
     lsb_v: float | None = None  # fixed volts per count (a large value gives few counts)
     reply_delay_s: float = 0.0  # delay of the first *OPC? / :SYST:ERR? reply after output off
     timeline: list[str] = field(default_factory=list)  # "off", "confirm", "close" in order
@@ -210,8 +219,12 @@ class FakeScope:
             for k in range(POINTS):
                 v = OFFSET_V + amp * math.cos(2 * math.pi * f * k * dt + ph)
                 vals.append(max(0, min(255, round(v / yinc) + Y_REF)))
+            if ch in self.flat:
+                vals = [Y_REF] * POINTS
             if f in self.rail and self.rail[f][0] == ch:
                 vals[5] = self.rail[f][1]
+            if self.hole.get(f) == ch:
+                vals[7] = 0
             self._records[ch] = bytes(vals)
         self._dt = dt
 

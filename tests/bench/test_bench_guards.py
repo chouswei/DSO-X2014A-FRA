@@ -32,14 +32,57 @@ def error_of(point) -> str | None:
 # ---------------------------------------------------------------------------------------------
 # FRA-CHK-10: clip and small-signal guard
 # ---------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("byte", [0, 255])
+# SCOPEFIX-3 (red-first). Module src/fra_bench/through_check.py must implement, with these exact strings:
+#   * constants HOLE_CODE = 0, CLIP_LOW_CODE = 1, CLIP_HIGH_CODE = 255 (replace ADC_RAIL_LOW/HIGH);
+#   * reason order for an error point (FRA-CHK-10): "hole" (a byte-0 sample), then "clipped" (code 1 or
+#     255), then "too small" (fitted amplitude under MIN_AMPLITUDE_LSB = 8, provisional);
+#   * a zero CH1 amplitude is a "too small" error point, never a ProtocolError;
+#   * _setup sends CMD_ACQUIRE_TYPE = ":ACQuire:TYPE NORMal" and CMD_WAVEFORM_UNSIGNED =
+#     ":WAVeform:UNSigned ON" before the first digitize, and never AVERage or HRESolution (FRA-CHK-11).
+# The fake (tests/bench/fake_scope.py) gained ``hole={freq: channel}`` and ``flat=(channels,)``.
+@pytest.mark.parametrize("byte", [1, 255])
 @pytest.mark.parametrize("channel", [1, 2])
-def test_fra_chk_10_rail_sample_gives_a_clipped_error_point(byte, channel):
+def test_fra_chk_10_clip_codes_1_and_255_give_a_clipped_error_point(byte, channel):
     scope = FakeScope(rail={1000.0: (channel, byte)})
     res = tc().run_through_check(scope, FREQS)
     assert [error_of(p) is None for p in res.points] == [True, False, True]
     reason = error_of(res.points[1])
-    assert isinstance(reason, str) and "clip" in reason.lower()
+    assert reason == "clipped"
+    assert res.passed is False
+
+
+@pytest.mark.parametrize("channel", [1, 2])
+def test_fra_chk_10_byte_zero_gives_a_hole_error_point(channel):
+    scope = FakeScope(rail={1000.0: (channel, 0)})
+    res = tc().run_through_check(scope, FREQS)
+    assert [error_of(p) is None for p in res.points] == [True, False, True]
+    assert error_of(res.points[1]) == "hole"
+    assert res.passed is False
+
+
+def test_fra_chk_10_reason_order_is_hole_then_clipped_then_too_small():
+    # a hole and a clipped sample and a small fit together: hole wins
+    both = FakeScope(rail={1000.0: (1, 255)}, hole={1000.0: 1}, lsb_v=0.125)
+    assert error_of(tc().run_through_check(both, [1000.0]).points[0]) == "hole"
+    # a hole on CH2 and a clipped sample on CH1: hole still wins
+    split = FakeScope(rail={1000.0: (1, 255)}, hole={1000.0: 2})
+    assert error_of(tc().run_through_check(split, [1000.0]).points[0]) == "hole"
+    # clipped and small: clipped wins
+    clipped_small = FakeScope(rail={1000.0: (1, 255)}, lsb_v=0.125)
+    assert error_of(tc().run_through_check(clipped_small, [1000.0]).points[0]) == "clipped"
+
+
+@pytest.mark.parametrize("byte", [2, 254])
+def test_fra_chk_10_codes_next_to_the_rails_are_not_clipped(byte):
+    scope = FakeScope(rail={1000.0: (1, byte)})
+    res = tc().run_through_check(scope, [1000.0])
+    assert error_of(res.points[0]) is None
+
+
+def test_fra_chk_10_zero_ch1_amplitude_is_a_too_small_error_point():
+    scope = FakeScope(flat=(1,))
+    res = tc().run_through_check(scope, [1000.0])  # must not raise ProtocolError
+    assert error_of(res.points[0]) == "too small"
     assert res.passed is False
 
 
@@ -102,6 +145,21 @@ def run_setup(amplitude: float = 1.0) -> FakeScope:
     scope = FakeScope()
     tc().run_through_check(scope, FREQS, amplitude=amplitude)
     return scope
+
+
+def test_fra_chk_11_sets_acquire_type_normal_and_unsigned_on_before_the_first_digitize():
+    scope = run_setup()
+    wanted = (("acquireTypeSet", ":ACQuire:TYPE NORMal"), ("waveformUnsignedSet", ":WAVeform:UNSigned ON"))
+    for cid, text in wanted:
+        got = sent(scope, cid)
+        assert len(got) == 1 and got[0].text == text, cid
+        assert got[0].kind == "write"
+
+
+def test_fra_chk_11_never_sends_average_or_hresolution():
+    scope = run_setup()
+    for e in scope.events:
+        assert "AVER" not in e.text.upper() and "HRES" not in e.text.upper(), e.text
 
 
 @pytest.mark.parametrize("channel", ["1", "2"])
