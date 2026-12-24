@@ -474,15 +474,15 @@ package FraModel {
         }
 
         part def CliFrontEnd {
-            doc /* Headless command-line front end for scripted and AI-agent control. It is a client of the same worker interface as MainWindow: it posts SweepCommand items and a SweepConfig to the SweepEngine through ctl, drains SweepStatus and MeasurementPoint events, and does no instrument I/O itself. It runs the same SweepEngine, worker, InstrumentLink and result store as the GUI; there is no second engine, and the GUI is not needed (FRA-CLI-01). Commands: identify, sweep, selfCheck, exportResults, status (CliCommand, FRA-CLI-02). Output: one JSON result object on stdout (CliResult), optional one JSON line per point, human logs on stderr (FRA-CLI-04); the process ends with a documented exit code (CliExitCode, FRA-CLI-05); it never prompts (FRA-CLI-06). Abort (SIGINT or a stop request) sets the same abort flag as the GUI Stop (FRA-CLI-07). It ships in the single exe (FRA-CLI-09). */
+            doc /* Headless command-line front end for scripted and AI-agent control. It is a client of the same worker interface as MainWindow: it posts SweepCommand items and a SweepConfig to the SweepEngine through ctl, drains SweepStatus and MeasurementPoint events, and does no instrument I/O itself. It runs the same SweepEngine, worker, InstrumentLink and result store as the GUI; there is no second engine, and the GUI is not needed (FRA-CLI-01). Commands: identify, sweep, selfCheck, exportResults, status (CliCommand, FRA-CLI-02), started by the subcommand cli followed by the command name, for example fra.exe cli sweep (FRA-CLI-09). Output: one JSON result object on stdout (CliResult), optional one JSON line per point, human logs on stderr (FRA-CLI-04); the process ends with a documented exit code (CliExitCode, FRA-CLI-05); it never prompts (FRA-CLI-06). Abort (SIGINT or a stop request) sets the same abort flag as the GUI Stop (FRA-CLI-07). It ships in the single exe (FRA-CLI-09). */
             port ctl : ~ControlPort;
             port exportReq : ExportPort;
             port feed : ~PointPort;
-            attribute commandName : String[0..1] {
-                @OpenDecision { decider = "owner"; question = "How the CLI is started from the single exe: a subcommand (for example 'exe cli sweep') or a flag, and the name of each command: not decided (FRA-CLI-09)."; }
+            attribute commandName : String[0..1] = "cli" {
+                @Decision { decider = "owner"; decidedAt = "2026-12-24"; choice = "The CLI is started from the single exe by the subcommand cli followed by the command name (for example fra.exe cli sweep); the command names are identify, sweep, selfCheck, exportResults and status (CliCommand)"; reason = "Owner decision 2026-12-24: one exe holds the GUI and the CLI (FRA-CLI-09), and a subcommand names the command in the same call."; removedOption = "A flag to start the CLI"; }
             }
-            attribute settingsFileFormat : String[0..1] {
-                @OpenDecision { decider = "owner"; question = "Format of the settings file that holds the sweep settings instead of options (FRA-CLI-03): not decided."; }
+            attribute settingsFileFormat : String[0..1] = "JSON" {
+                @Decision { decider = "owner"; decidedAt = "2026-12-24"; choice = "The settings file is a JSON file that holds the sweep settings (FRA-CLI-03)"; reason = "Owner decision 2026-12-24."; removedOption = "Other settings file formats"; }
             }
             attribute exitCodeValues : String[0..1] {
                 @OpenDecision { decider = "owner"; question = "The number of each exit code (CliExitCode, six distinct values, FRA-CLI-05), and the exit code of a selfCheck run that reports fail or notChecked (the six outcomes do not cover it; the result is in CliResult.selfCheckResult): not decided."; }
@@ -1211,7 +1211,7 @@ package FraModel {
             attribute requirementId = "FRA-SWP-20";
             subject s : SweepEngine;
             doc /* The persisted settings shall hold the sweep setup values and the probe ratio of each channel, under the names of the SweepConfig attributes: startFrequency, stopFrequency, pointsPerDecade, amplitude, offset, outputLoad, inputChannel, outputChannel, inputProbe, outputProbe, settleTime, averages, autoScale; every one of them unset until given, except the probe ratios (x1). Status: PROPOSED (owner approval needed). */
-            doc /* Why: the GUI saves the probe ratio per channel and the CLI reads every other value from the same settings. Only the names are fixed here; the settings file format stays open (CliFrontEnd.settingsFileFormat), and the open values of the instrument limits stay unset. */
+            doc /* Why: the GUI saves the probe ratio per channel and the CLI reads every other value from the same settings. Only the names are fixed here; the settings file of the CLI is a JSON file (CliFrontEnd.settingsFileFormat), and the open values of the instrument limits stay unset. */
         }
         requirement def WaveGenReadBack {
             attribute requirementId = "FRA-STIM-08";
@@ -1469,13 +1469,13 @@ package FraModel {
             attribute requirementId = "FRA-CLI-02";
             subject c : CliFrontEnd;
             doc /* The command-line interface shall offer the commands identify (connect and read the instrument identification), sweep, selfCheck (the RC reference check, FRA-CHK-04), exportResults and status. */
-            doc /* Why: these are the steps of a scripted run (use case AgentRunsSweepFromCli). The command names and how the CLI is started are open (CliFrontEnd.commandName). */
+            doc /* Why: these are the steps of a scripted run (use case AgentRunsSweepFromCli). The CLI is started by the subcommand cli followed by the command name, for example fra.exe cli sweep (CliFrontEnd.commandName). */
         }
         requirement def CliSweepOptions {
             attribute requirementId = "FRA-CLI-03";
             subject c : CliFrontEnd;
             doc /* The sweep command shall take start frequency, stop frequency, points per decade, amplitude (Vpp) and every other SweepConfig setting (offset, output load, channels, probe ratios, settle time, averages, auto scale, host address, TCP port) as options or from a settings file, and shall check them with the same rules as the GUI (FRA-SWP-06, FRA-SWP-07, FRA-SWP-14). */
-            doc /* Why: the CLI must not accept a sweep the GUI would refuse. Point density is the existing points-per-decade setting (FRA-SWP-04); a total-points option would be a second density rule and is not added. The settings file format is open (CliFrontEnd.settingsFileFormat). */
+            doc /* Why: the CLI must not accept a sweep the GUI would refuse. Point density is the existing points-per-decade setting (FRA-SWP-04); a total-points option would be a second density rule and is not added. The settings file is a JSON file that holds the sweep settings (CliFrontEnd.settingsFileFormat). */
         }
         requirement def CliMachineOutput {
             attribute requirementId = "FRA-CLI-04";
@@ -1510,8 +1510,8 @@ package FraModel {
         requirement def CliInSingleExe {
             attribute requirementId = "FRA-CLI-09";
             subject k : PcSoftwarePackage;
-            doc /* The command-line interface shall ship inside the same single exe as the GUI, started by a subcommand or a flag, with no separate install. */
-            doc /* Why: one deliverable (FRA-DEPLOY-02); the way it is started is open (CliFrontEnd.commandName). */
+            doc /* The command-line interface shall ship inside the same single exe as the GUI, started by the subcommand cli followed by the command name (for example fra.exe cli sweep), with no separate install. */
+            doc /* Why: one deliverable (FRA-DEPLOY-02); the way it is started is the cli subcommand (CliFrontEnd.commandName). */
         }
         requirement def CliExportFormats {
             attribute requirementId = "FRA-CLI-10";
