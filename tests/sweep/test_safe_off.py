@@ -244,7 +244,7 @@ def test_fra_safe_05_app_exit_command_is_the_same_as_shutdown() -> None:
 def test_fra_safe_07_an_off_that_gets_no_answer_sets_output_unknown_and_raises_no_timeout() -> None:
     with rig(**SLOW) as r:
         mark = _begin_sweep(r)
-        r.sim.inject_no_reply("wgenOutputSet", times=1)
+        r.sim.inject_delay("wgenOutputSet", 1.5, times=1)  # > commandTimeout: the late reply times out
         n = len(r.statuses)
         r.post(cmd(SweepCommandCode.requestStop))
         assert r.wait_for(lambda: any(s.outputStateUnknown for s in r.statuses[n:]), timeout=30.0)
@@ -270,7 +270,7 @@ def test_fra_safe_07_an_off_whose_socket_drops_before_the_answer_sets_output_unk
 def test_fra_safe_07_the_last_status_keeps_the_flag_after_shutdown() -> None:
     with rig(**SLOW) as r:
         _begin_sweep(r)
-        r.sim.inject_no_reply("wgenOutputSet", times=1)
+        r.sim.inject_delay("wgenOutputSet", 1.5, times=1)  # > commandTimeout: the late reply times out
         r.post(cmd(SweepCommandCode.requestAppExit))
         assert r.worker.shutdown(timeout=30.0) is True
         r.pump()

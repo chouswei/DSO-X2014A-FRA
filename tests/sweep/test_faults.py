@@ -194,7 +194,7 @@ def test_fra_swp_09_sampling_refused_is_reported_and_the_sweep_goes_on() -> None
 def test_fra_swp_09_command_timeout_stops_and_switches_the_output_off_first() -> None:
     with rig() as r:
         r.connect()
-        r.sim.inject_no_reply("wgenFrequencySet", times=1)
+        r.sim.inject_delay("wgenFrequencySet", 1.5, times=1)  # > commandTimeout: the late reply times out
         r.start_and_wait(ST.failed)
         assert r.last is not None and r.last.lastFault is F.commandTimeout
         assert any(e.kind is LinkEventKind.timedOut for e in r.link_events)

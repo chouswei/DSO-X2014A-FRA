@@ -131,7 +131,7 @@ def test_fra_swp_09_wavegen_link_loss_is_taken_from_link_events() -> None:
 def test_fra_swp_09_a_wavegen_timeout_without_a_lost_event_is_a_command_timeout() -> None:
     with rig() as r:
         r.connect()
-        r.sim.inject_no_reply("wgenOutputSet", times=1)
+        r.sim.inject_delay("wgenOutputSet", 1.5, times=1)  # > commandTimeout: the late reply times out
         r.start_and_wait(ST.failed)
         assert r.last is not None and r.last.lastFault is SweepFault.commandTimeout
 
@@ -150,7 +150,7 @@ def test_fra_swp_13_no_probe_ratio_command_is_ever_sent() -> None:
 def test_fra_swp_13_the_stored_skew_entry_is_subtracted_from_the_published_point() -> None:
     """apply_channel_correction runs after the fit and before publish (store gets the corrected point)."""
     table = [{"frequency": 1000.0, "gainDb": 1.0, "phaseDeg": 5.0}]
-    sweep = {"startFrequency": 1000.0, "stopFrequency": 1000.0, "pointsPerDecade": 1}
+    sweep = {"startFrequency": 1000.0, "stopFrequency": 1000.0001, "pointsPerDecade": 1}
     dut = {"dut": LinearDut(gain_db=-6.0, phase_deg=-30.0)}
     with rig(sim_params=dut, **sweep) as r:
         r.connect()
@@ -166,7 +166,7 @@ def test_fra_swp_13_the_stored_skew_entry_is_subtracted_from_the_published_point
 
 def test_fra_swp_13_a_frequency_without_a_skew_entry_is_published_raw() -> None:
     table = [{"frequency": 2000.0, "gainDb": 1.0, "phaseDeg": 5.0}]
-    sweep = {"startFrequency": 1000.0, "stopFrequency": 1000.0, "pointsPerDecade": 1}
+    sweep = {"startFrequency": 1000.0, "stopFrequency": 1000.0001, "pointsPerDecade": 1}
     dut = {"dut": LinearDut(gain_db=-6.0, phase_deg=-30.0)}
     with rig(sim_params=dut, **sweep) as r:
         r.connect()

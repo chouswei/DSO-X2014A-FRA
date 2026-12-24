@@ -112,7 +112,7 @@ def test_fra_swp_18_the_last_status_after_shutdown_holds_output_state_unknown() 
         r.connect()
         r.post(cmd(SweepCommandCode.requestStart))
         assert r.wait_for(lambda: r.sim.output_is_on())
-        r.sim.inject_no_reply("wgenOutputSet", times=1)
+        r.sim.inject_delay("wgenOutputSet", 1.5, times=1)  # > commandTimeout: the late reply times out
         r.worker.shutdown(timeout=30.0)
         r.pump()
         assert r.statuses[-1].outputStateUnknown

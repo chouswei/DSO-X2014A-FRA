@@ -48,7 +48,7 @@ def test_fra_swp_12_list_equals_the_formula_and_ends_at_stop(start: float, stop:
     n = math.floor(ppd * math.log10(stop / start)) + 1
     for i in range(n):
         assert f[i] == pytest.approx(start * 10 ** (i / ppd), rel=1e-12)
-    expected_len = n if math.isclose(start * 10 ** ((n - 1) / ppd), stop, rel=1e-9) else n + 1
+    expected_len = n if math.isclose(start * 10 ** ((n - 1) / ppd), stop, rel_tol=1e-9) else n + 1
     assert len(f) == expected_len
     assert f[-1] == pytest.approx(stop, rel=1e-12)
 
