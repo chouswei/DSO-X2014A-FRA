@@ -40,6 +40,14 @@ PUBLIC API THE SIMULATOR MUST IMPLEMENT (module ``fra.sim``, package ``src/fra/s
         the command is NOT applied; the error goes to the error queue
   - ``inject_ignore_output_off(times=1)``                the output-off command is silently dropped
   - ``inject_clip_record(channel, times=1)``             the next record of that channel is clipped
+  - ``inject_hole_record(channel, times=1)``             SCOPEFIX-2: the next record(s) of that channel
+                          carry byte-0 samples (a hole); ValueError for a channel other than 1 or 2
+  - ``idn_vendor``        SCOPEFIX-2 constructor keyword, first ``*IDN?`` field,
+                          default "AGILENT TECHNOLOGIES"
+  - ``probe_ratio(ch)``, ``vertical_scale(ch)``, ``channel_is_on(ch)``  SCOPEFIX-2 read-only observers
+                          (``*RST`` gives 10.0, 5.0 V/div, CH1 on, CH2 off; WaveGen ONEM, 0.5 Vpp)
+  - ``:WAVeform:POINts`` is validated in normal mode (100, 250, 500, 1000); ``:ACQuire:SRATe?`` is the
+                          ADC rate (1e9, capped by ``sample_rate_max``), not the record rate
     ``times=None`` means every time. In-process, no_reply raises ``TimeoutError`` and
     drop_connection raises ``ConnectionError`` (from ``query``/``query_block`` and from ``write``).
 * ``running_sim(**params)``  pytest-free context manager: a started ``SimInstrument``; on exit
@@ -60,7 +68,8 @@ Behaviour fixed by these tests (the table spells the commands; the sim reads the
   record replies the empty block ``#10\\n`` and queues ``-230,"Data corrupt or stale"``.
 * Preamble: ``format,type,points,count,xinc,xorigin,xref,yinc,yorigin,yref``;
   volts = (byte - yref) * yinc + yorigin; time = (k - xref) * xinc + xorigin.
-  8 bit: bytes 0..255, 32 counts per vertical division, 8 divisions, clipped at 0 and 255.
+  8 bit: bytes 0..255, 32 counts per vertical division, 8 divisions, clipped at codes 1 and 255 (FRA-ACQ-06);
+  code 0 is a hole, never a clip (FRA-ACQ-05).
 * Record points = min(``:WAVeform:POINts``, memory_depth) (default 1000); sample rate =
   min(sample_rate_max, points / (10 * timebase scale)); ``:ACQuire:SRATe?`` reports it,
   ``:ACQuire:POINts?`` reports memory_depth; xinc = 1 / sample rate.
