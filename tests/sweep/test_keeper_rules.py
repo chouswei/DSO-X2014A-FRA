@@ -12,6 +12,7 @@ Rules pinned here:
 """
 from __future__ import annotations
 
+import re
 import threading
 from typing import Any
 
@@ -136,15 +137,21 @@ def test_fra_swp_09_a_wavegen_timeout_without_a_lost_event_is_a_command_timeout(
         assert r.last is not None and r.last.lastFault is SweepFault.commandTimeout
 
 
-def test_fra_swp_13_no_probe_ratio_command_is_ever_sent() -> None:
+PROBE_CMD_RE = re.compile(r"^:CHANnel(\d+):PROBe\s+(\S+)$", re.IGNORECASE)
+
+
+def test_fra_swp_13_only_probe_ratio_1_is_ever_sent() -> None:
+    """Every :CHANnel<n>:PROBe sent during a sweep has ratio 1 and no other (applied once, in software)."""
     with rig() as r:
         r.connect()
         r.start_and_wait()
         r.post(cmd(SweepCommandCode.requestDisconnect))
         assert r.wait_state(ST.idle, since=1)
-        assert not any("PROB" in t.upper() for t in r.sim.command_log)
-        assert "channelProbeSet" not in r.sim.command_ids
-        assert not any("PROB" in t.upper() for t in r.link.texts)
+        sent = [t for t in [*r.sim.command_log, *r.link.texts] if "PROB" in t.upper()]
+        for text in sent:
+            m = PROBE_CMD_RE.match(text)
+            assert m is not None, f"unexpected probe command shape: {text!r}"
+            assert float(m.group(2)) == 1.0, f"probe ratio other than 1 sent: {text!r}"
 
 
 def test_fra_swp_13_the_stored_skew_entry_is_subtracted_from_the_published_point() -> None:

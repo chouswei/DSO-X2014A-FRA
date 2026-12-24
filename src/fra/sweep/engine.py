@@ -248,6 +248,7 @@ class SweepEngine:
             self._set(stateName=ST.ready)
 
     def _reset(self) -> None:
+        self._mark_reset()
         if self._status.stateName in (ST.failed, ST.complete):
             state = ST.ready if self._link_open else ST.idle
             self._set(stateName=state, lastFault=None, startRefusal=None, lastWarning=None)
