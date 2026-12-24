@@ -1,0 +1,40 @@
+name: package
+
+# Builds the single exe and smokes it. Only by hand or on a tag push; no pull_request, no schedule.
+# Merge is not release: the exe is uploaded as a short-lived workflow artifact only. No release, no tag, no credentials.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  exe:
+    # Windows Server, approximates Windows 11. The Windows 11 proof is a manual smoke of this artifact.
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install ".[gui,package]"
+      - run: python -m PyInstaller --noconfirm packaging/fra.spec
+      - run: python packaging/smoke_exe.py dist/fra.exe
+      - name: sha256 of the exe
+        shell: pwsh
+        run: (Get-FileHash dist/fra.exe -Algorithm SHA256).Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fra-exe
+          path: dist/fra.exe
+          retention-days: 7
+          if-no-files-found: error
