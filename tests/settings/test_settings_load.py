@@ -24,7 +24,7 @@ def test_high_z_pair_and_skew_items():
     st = s.Settings(wavegenAmplitudeMax=2.5, wavegenAmplitudeMaxHighZ=5.0,
                     skewTable=[{"frequency": 1e3, "gainDb": 0.0, "phaseDeg": 0.1}])
     assert st.to_limits(OutputLoad.highImpedance).waveGenAmplitudeMax == 5.0
-    assert st.to_limits().waveGenAmplitudeMax == 2.5
+    assert st.to_limits(OutputLoad.fiftyOhm).waveGenAmplitudeMax == 2.5
     assert st.skew_corrections() == [SkewCorrection(frequency=1e3, gainDb=0.0, phaseDeg=0.1)]
 
 

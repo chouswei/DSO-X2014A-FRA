@@ -97,19 +97,19 @@ def test_items_are_frozen():
         c.LinkEvent(kind=c.LinkEventKind.lost).detail = "x"  # type: ignore[misc]
 
 
-def test_sweepconfig_desk_names_and_aliases():
+def test_sweepconfig_desk_names_only():
     cfg = c.SweepConfig(startFrequency=10.0, stopFrequency=100.0, pointsPerDecade=3,
                         settleTime=0.0, inputChannel=1, outputChannel=2)
-    assert cfg == c.SweepConfig(start=10.0, stop=100.0, points=3, settle=0.0, ch1=1, ch2=2)
-    with pytest.raises(ValueError):
-        c.SweepConfig(start=10.0, startFrequency=10.0)
+    assert cfg.startFrequency == 10.0 and cfg.outputChannel == 2
     with pytest.raises(ValueError):
         c.SweepConfig(averages=0)
     assert c.SweepConfig().startFrequency is None  # unset values are unchecked
 
 
-@pytest.mark.parametrize("bad", [dict(settle=float("nan")), dict(start=1.0, stop=float("inf")),
-                                 dict(ch1=True, ch2=2), dict(points=2.5), dict(tcpPort=5025.0)])
+@pytest.mark.parametrize("bad", [dict(settleTime=float("nan")),
+                                 dict(startFrequency=1.0, stopFrequency=float("inf")),
+                                 dict(inputChannel=True, outputChannel=2), dict(pointsPerDecade=2.5),
+                                 dict(tcpPort=5025.0)])
 def test_sweepconfig_refuses_non_finite_and_non_integer(bad):
     with pytest.raises(ValueError):
         c.SweepConfig(**bad)
