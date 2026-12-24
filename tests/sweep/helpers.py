@@ -379,6 +379,7 @@ def rig(
     settle_wait: Callable[[float], None] | None = None,
     output_on_at_start: bool = False,
     start_worker: bool = True,
+    wavegen_factory: Callable[[Any, Any], Any] | None = None,
     **settings_over: object,
 ) -> Iterator[Rig]:
     """Loopback simulator plus a started SweepWorker (real link, WaveGenControl, ScopeAcquisition).
@@ -411,6 +412,7 @@ def rig(
 
         worker = api.SweepWorker(
             settings, points=sink, link_factory=link_factory, acquire_factory=acquire_factory,
+            wavegen_factory=wavegen_factory,
             settle_wait=wait if settle_wait is not None else None,
         )
         r = Rig(sim=sim, settings=settings, worker=worker, sink=sink, timeline=timeline, holder=holder)

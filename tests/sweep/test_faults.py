@@ -194,11 +194,17 @@ def test_fra_swp_09_sampling_refused_is_reported_and_the_sweep_goes_on() -> None
 def test_fra_swp_09_command_timeout_stops_and_switches_the_output_off_first() -> None:
     with rig() as r:
         r.connect()
-        r.sim.inject_delay("wgenFrequencySet", 1.5, times=1)  # > commandTimeout: the late reply times out
+        # The late reply to the output-on command times out after the output is on, so the off that
+        # follows is a real off command (not a vacuous "already off").
+        r.sim.inject_delay("wgenOutputSet", 1.5, times=1)  # > commandTimeout: the late reply times out
+        mark = r.mark()
         r.start_and_wait(ST.failed)
         assert r.last is not None and r.last.lastFault is F.commandTimeout
         assert any(e.kind is LinkEventKind.timedOut for e in r.link_events)
         assert r.wait_for(lambda: not r.sim.output_is_on())
+        texts = r.texts_since(mark)
+        assert ON_TEXT in texts, texts
+        assert texts[-1] == OFF_TEXT, texts  # the off follows the on, as the last command
 
 
 # ----- FRA-SWP-08 ----------------------------------------------------------------------------
