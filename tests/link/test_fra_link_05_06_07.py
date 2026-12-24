@@ -69,7 +69,8 @@ def test_fra_link_05_clean_command_posts_no_event_and_reads_the_error_queue_from
         reply = link.exchange(ScpiCommand(text=FREQ_SET, expectsReply=False))
         assert reply.ok and reply.text == ""
         assert sink.events == []
-        assert sim.command_ids == ["wgenFrequencySet", "errorQuery"]  # every string is a table entry
+        ids = sim.command_ids  # every string is a table entry
+        assert ids == ["clearStatus", "wgenFrequencySet", "errorQuery"]
 
 
 def test_fra_link_05_error_queue_is_not_read_when_check_errors_is_off() -> None:
@@ -81,7 +82,7 @@ def test_fra_link_05_error_queue_is_not_read_when_check_errors_is_off() -> None:
         sink.events.clear()
         assert link.exchange(ScpiCommand(text=FREQ_SET, expectsReply=False)).ok
         assert link.exchange(_q(OPC)).ok  # a round trip, so the sim has seen the set command
-        assert sim.command_ids == ["wgenFrequencySet", "operationComplete"]  # no errorQuery
+        assert sim.command_ids == ["clearStatus", "wgenFrequencySet", "operationComplete"]  # no errorQuery
         assert sink.events == []
 
 
