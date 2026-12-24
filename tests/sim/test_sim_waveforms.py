@@ -153,7 +153,8 @@ def test_preamble_describes_the_record() -> None:
     sim.write(cmd("waveformSource", channel=1))
     pre = sim.query(cmd("waveformPreamble")).split(",")
     assert int(pre[2]) == 500
-    assert float(pre[4]) == pytest.approx(1.0 / float(sim.query(cmd("sampleRateQuery"))))
+    timebase = 8 / (10.0 * 1000.0)  # stimulate(): cycles / (10 * f)
+    assert float(pre[4]) == pytest.approx(10 * timebase / 500)
     assert float(pre[7]) == pytest.approx(0.3 / 32.0)
 
 
