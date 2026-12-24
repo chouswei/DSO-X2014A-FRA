@@ -64,11 +64,13 @@ class ScopeAcquisition:
         self._link = link
         self._settings = settings
         self._setup_done = False
+        self._probe_done = False
         self._scales: dict[int, float] = {}
 
     def mark_reset(self) -> None:
-        """The scope was reset (*RST): send the acquire-mode setup again, forget the scales."""
+        """The scope was reset (*RST): send the setup and probe hold again, forget the scales."""
         self._setup_done = False
+        self._probe_done = False
         self._scales.clear()
 
     # ----- AcquirePort ------------------------------------------------------------------
@@ -109,6 +111,7 @@ class ScopeAcquisition:
         factors = {req.inputChannel: probe_factor(req.inputProbe),
                    req.outputChannel: probe_factor(req.outputProbe)}
         self._setup()
+        self._setup_probes(chans)
         self._send(_cmd("timebaseScaleSet",
                         scale=_number(plan.nSamples / (_HORIZONTAL_DIVISIONS * plan.fs))))
         self._send(_cmd("waveformPoints", count=plan.nSamples))
@@ -164,6 +167,14 @@ class ScopeAcquisition:
         for entry_id in ("acquireTypeSet", "waveformUnsignedSet", "waveformFormatByte"):
             self._send(_cmd(entry_id))
         self._setup_done = True
+
+    def _setup_probes(self, chans: tuple[int, int]) -> None:
+        """FRA-ACQ-13: probe ratio 1 on each channel in use, once per setup (never another ratio)."""
+        if self._probe_done:
+            return
+        for ch in chans:
+            self._send(_cmd("channelProbeSet", channel=ch, ratio=1))
+        self._probe_done = True
 
     def _send_scale(self, channel: int) -> None:
         self._send(_cmd("channelScaleSet", channel=channel, scale=_number(self._scales[channel])))
