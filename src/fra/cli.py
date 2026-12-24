@@ -61,8 +61,8 @@ PROVISIONAL_EXIT_CODES: Mapping[CliExitCode, int] = {
 PROVISIONAL_COMMANDS: Mapping[CliCommand, str] = {
     CliCommand.identify: "identify",
     CliCommand.sweep: "sweep",
-    CliCommand.selfCheck: "self-check",
-    CliCommand.exportResults: "export-results",
+    CliCommand.selfCheck: "selfCheck",
+    CliCommand.exportResults: "exportResults",
     CliCommand.status: "status",
 }
 # Option key -> flag. One value per option; progress and overwrite are switches. OPEN.
