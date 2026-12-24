@@ -46,9 +46,9 @@ from fra.selfcheck import RcSelfCheck
 from fra.settings import Settings, load
 from fra.store import ResultStore
 
-# --- provisional spec (open desk decisions D-CLI (1) to (6)) ------------------------------------------
+# --- provisional spec (open desk decisions the open CLI decisions) ------------------------------------------
 
-# Exit code numbers: OPEN (D-CLI (3)); six distinct integers, success is 0.
+# Exit code numbers: OPEN; six distinct integers, success is 0.
 PROVISIONAL_EXIT_CODES: Mapping[CliExitCode, int] = {
     CliExitCode.success: 0,
     CliExitCode.usageError: 2,
@@ -57,7 +57,7 @@ PROVISIONAL_EXIT_CODES: Mapping[CliExitCode, int] = {
     CliExitCode.aborted: 5,
     CliExitCode.safeStopFailed: 6,
 }
-# Command line spelling of the desk commands: OPEN (D-CLI (1)).
+# Command line spelling of the desk commands: OPEN.
 PROVISIONAL_COMMANDS: Mapping[CliCommand, str] = {
     CliCommand.identify: "identify",
     CliCommand.sweep: "sweep",
@@ -65,7 +65,7 @@ PROVISIONAL_COMMANDS: Mapping[CliCommand, str] = {
     CliCommand.exportResults: "export-results",
     CliCommand.status: "status",
 }
-# Option key -> flag. One value per option; progress and overwrite are switches. OPEN (D-CLI (1), (2)).
+# Option key -> flag. One value per option; progress and overwrite are switches. OPEN.
 PROVISIONAL_OPTIONS: Mapping[str, str] = {
     "startFrequency": "--start-frequency",
     "stopFrequency": "--stop-frequency",
@@ -91,17 +91,17 @@ PROVISIONAL_OPTIONS: Mapping[str, str] = {
 PROVISIONAL_EXPORT_FORMATS = ("csv", "json")  # json is accepted but refused: no JSON exporter exists
 PROVISIONAL_SUBCOMMAND = "cli"
 
-# Exit code of a sweep that ends failed without a start refusal (D-CLI (3)): link faults read as a
+# Exit code of a sweep that ends failed without a start refusal: link faults read as a
 # connection failure, every other fault as sweepRefused.
 PROVISIONAL_LINK_FAULTS = frozenset({SweepFault.connectFailed, SweepFault.linkError,
                                      SweepFault.instrumentDisconnected, SweepFault.commandTimeout})
 PROVISIONAL_FAILED_SWEEP_EXIT = CliExitCode.sweepRefused
-PROVISIONAL_EXPORT_REFUSED_EXIT = CliExitCode.usageError  # any export refusal (D-CLI (6))
+PROVISIONAL_EXPORT_REFUSED_EXIT = CliExitCode.usageError  # any export refusal
 PROVISIONAL_SELFCHECK_FAIL_EXIT = CliExitCode.sweepRefused  # selfCheck fail
 PROVISIONAL_SELFCHECK_NOT_CHECKED_EXIT = CliExitCode.usageError  # selfCheck notChecked (inputs missing)
 # Meaning of the status command: report the worker state (stateName), the stored point count; no connect.
 PROVISIONAL_STATUS_MEANING = "worker state and stored point count, without a connect"
-# The sweep is exported only when it ended complete (D-CLI (4)).
+# The sweep is exported only when it ended complete.
 PROVISIONAL_EXPORT_ONLY_COMPLETE = True
 
 # Bounds of the waits (open decisions: the desk fixes no value). Used when the setting is unset.
@@ -201,7 +201,7 @@ def _default_worker_factory(store: ResultStore) -> WorkerFactory:
 
 
 class CliSession:
-    """One CLI invocation: the commands are methods on this one object (D-CLI (5))."""
+    """One CLI invocation: the commands are methods on this one object."""
 
     def __init__(self, settings: Settings, facade: WorkerFacade | None, store: ResultStore, exporter: Any,
                  out: TextIO, err: TextIO, stop: threading.Event, *, progress: bool, overwrite: bool,
