@@ -113,11 +113,12 @@ class Settings:
     averages: int | None = None
     autoScale: bool | None = None
 
-    def to_limits(self, load: OutputLoad | None = OutputLoad.fiftyOhm) -> InstrumentLimits:
+    def to_limits(self, load: OutputLoad | None) -> InstrumentLimits:
         """InstrumentLimits for the start check (FRA-SWP-07, FRA-SWP-14).
         The amplitude pair follows load: wavegenAmplitudeMin/Max for 50 ohm,
         the HighZ pair for high impedance; with load None the pair stays
-        unset, so the start is refused. Unset values stay None. The sweep path
+        unset, so the start is refused. load has no default: the caller names
+        it. Unset values stay None. The sweep path
         takes the load from the setup through to_sweep_config()."""
         if load is None:
             amp_min: float | None = None
@@ -182,7 +183,10 @@ def load(path: Path | str | None = None) -> Settings:
     """Read settings; a missing file gives the defaults. Raises ValueError on
     an unknown key, a value of the wrong type, an unknown enum name or an
     integer out of range (tcpPort 1..65535, retryLimit at least 0, counts and
-    channel numbers at least 1)."""
+    channel numbers at least 1), and when the stored sweep setup breaks a
+    SweepConfig rule (startBelowStop, countsAtLeastOne, settleNotNegative,
+    channelsDiffer; FRA-SWP-06); the message names the rule. A partial setup
+    is fine: the rules hold for the values that are set."""
     p = Path(path) if path is not None else default_path()
     if not p.exists():
         return Settings()
@@ -195,7 +199,12 @@ def load(path: Path | str | None = None) -> Settings:
     if unknown:
         raise ValueError(f"{p}: unknown settings {unknown}")
     values: dict[str, typing.Any] = {name: _decode(name, value, hints[name]) for name, value in data.items()}
-    return Settings(**values)
+    settings = Settings(**values)
+    try:
+        settings.to_sweep_config()
+    except ValueError as exc:
+        raise ValueError(f"{p}: {exc}") from exc
+    return settings
 
 
 def save(settings: Settings, path: Path | str | None = None) -> None:

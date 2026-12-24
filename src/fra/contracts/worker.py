@@ -33,7 +33,9 @@ Semantics (each one a desk requirement; the behaviour is the worker's):
   never silent; outputStateUnknown in the last status stays the signal for the
   WaveGen output.
 
-The connected LinkEvent from drain_status carries the instrument
+Every "error event" above is a LinkEvent of kind error (LinkEventKind.error)
+that the front end reads from drain_status; its detail says why the command
+was refused. The connected LinkEvent from drain_status carries the instrument
 identification (LinkEvent.identification).
 """
 from __future__ import annotations

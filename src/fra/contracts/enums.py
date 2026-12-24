@@ -1,4 +1,4 @@
-"""Enums of FraModel::Items (desk dso-x2014a-fra@e23dc01).
+"""Enums of FraModel::Items (SysMLEdge desk dso-x2014a-fra).
 
 Member names are the desk literal names, spelled as on the desk; each member's
 value is the same string, so JSON output (CliResult, settings) can use ``.value``.

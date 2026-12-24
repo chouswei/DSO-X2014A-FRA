@@ -1,4 +1,4 @@
-"""Shared contracts of the FRA app (desk dso-x2014a-fra@d6f6a7f): the Items
+"""Shared contracts of the FRA app (SysMLEdge desk dso-x2014a-fra): the Items
 enums and dataclasses, the Interfaces port Protocols, the WorkerFacade and the
 SCPI command table (import fra.contracts.scpi_table). Data and Protocols only:
 no I/O, no threads. Other parts consume this package and do not change it.
