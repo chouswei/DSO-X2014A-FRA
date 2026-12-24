@@ -43,6 +43,8 @@ def test_fra_link_08_a_second_thread_using_the_link_is_rejected() -> None:
     errors = link_errors()
     with running_sim() as sim:
         assert open_to(link, sim.host, sim.port).result is OpenResult.opened
+        # a round trip first, so the *CLS of FRA-LINK-03 is already logged
+        assert link.exchange(ScpiCommand(text=OPC, expectsReply=True)).text == "1"
         sink.events.clear()
         sent = len(sim.command_log)
 

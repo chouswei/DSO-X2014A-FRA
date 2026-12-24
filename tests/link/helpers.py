@@ -24,8 +24,10 @@ PUBLIC API THE LINK MUST IMPLEMENT (package ``fra.link``, source in ``src/fra/li
                          ``refusedByHost`` (connection refused); ``timedOut`` (no connection in
                          time); ``invalidAddress`` (empty or unresolvable host, or ``tcpPort`` None).
                          Success posts one ``connected`` event, any failure one ``failed`` event
-                         with a non-empty ``detail``. ``open`` sends no SCPI. The calling thread
-                         becomes the owner.
+                         with a non-empty ``detail``. After a successful open, before the first
+                         caller command, ``open`` sends ``*CLS`` (table id ``clearStatus``, no
+                         reply, FRA-LINK-03, SCOPEFIX-1); a failed open sends nothing. ``*IDN?``
+                         stays the caller's. The calling thread becomes the owner.
   - ``close(CloseRequest) -> None``   close the socket, release the owner; idempotent; no event.
   - ``exchange(ScpiCommand) -> ScpiReply``  send ``text`` plus one ``"\\n"`` (nothing else on the
                          wire); the ``ScpiEntry`` of the command is found by matching its text
@@ -70,6 +72,7 @@ from contextlib import contextmanager
 
 from fra.contracts import LinkEvent, LinkEventKind
 
+CLEAR_STATUS = b"*CLS"  # sent once by open() (FRA-LINK-03); the table id is clearStatus
 COMMAND_TIMEOUT = 0.3
 CONNECT_TIMEOUT = 0.5
 # Windows retries the SYN after a loopback RST (~1-2 s), so a closed-port open needs more than 0.5 s.
@@ -103,7 +106,12 @@ def closed_port() -> int:
 
 class ScriptServer:
     """A loopback TCP stub. For each received line it runs ``handler(conn, line)``;
-    the handler writes whatever bytes it wants (or nothing, or closes)."""
+    the handler writes whatever bytes it wants (or nothing, or closes).
+
+    FRA-LINK-03 (desk cadc342): after a successful open the link sends ``*CLS`` before the first
+    command. The line is recorded in ``received`` like every other line, but the handler is not
+    called for it (``*CLS`` has no reply), so a handler written for one command still sees only
+    the commands the test sends."""
 
     def __init__(self, handler: Callable[[socket.socket, bytes], None]) -> None:
         self.received: list[bytes] = []
@@ -149,6 +157,8 @@ class ScriptServer:
             while b"\n" in buf:
                 line, buf = buf.split(b"\n", 1)
                 self.received.append(line + b"\n")
+                if line.strip() == CLEAR_STATUS:
+                    continue
                 try:
                     self._handler(conn, line)
                 except OSError:

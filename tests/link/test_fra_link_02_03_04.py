@@ -55,7 +55,8 @@ def test_fra_link_02_identification_query_over_a_raw_socket_sends_plain_scpi_tex
         assert open_to(link, "127.0.0.1", srv.port).result is OpenResult.opened
         reply = link.exchange(ScpiCommand(text=IDENTIFY, expectsReply=True))
         link.close(CloseRequest(orderly=True))
-    assert srv.received == [IDENTIFY.encode("ascii") + b"\n"]  # plain text, one LF, no framing
+    clear = SCPI_TABLE["clearStatus"].command().encode("ascii") + b"\n"  # FRA-LINK-03: *CLS right after open
+    assert srv.received == [clear, IDENTIFY.encode("ascii") + b"\n"]  # plain text, one LF, no framing
     assert reply.ok and reply.data is None
     assert reply.text == "MAKER,MODEL,0,1.0"  # CR LF terminator stripped
 
@@ -88,7 +89,10 @@ def test_fra_link_03_opens_at_the_host_and_port_given() -> None:
         assert reply.result is OpenResult.opened
         assert link.is_open
         assert sink.kinds == [LinkEventKind.connected]
-        assert sim.command_log == []  # open sends no SCPI (the worker reads the identification)
+        # FRA-LINK-03 (desk cadc342): open sends *CLS, and nothing else (the worker reads *IDN?)
+        opc = SCPI_TABLE["operationComplete"].command()
+        assert link.exchange(ScpiCommand(text=opc, expectsReply=True)).ok
+        assert sim.command_log == [SCPI_TABLE["clearStatus"].command(), opc]
         link.close(CloseRequest(orderly=True))
         assert not link.is_open
 
