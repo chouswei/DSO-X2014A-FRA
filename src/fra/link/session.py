@@ -111,7 +111,7 @@ class InstrumentLink:
         self._buf.clear()
         if not self._send(self._clear_status):  # FRA-LINK-03: *CLS before the first command
             self._drop()
-            return self._open_failed(OpenResult.refusedByHost, "connection lost while sending the status clear")
+            return self._open_failed(OpenResult.refusedByHost, "connection lost sending *CLS")
         self._post(LinkEventKind.connected, f"connected to {host} port {port}")
         return OpenReply(result=OpenResult.opened)
 
