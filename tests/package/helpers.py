@@ -28,7 +28,7 @@ README.md                  a Packaging section.
 
 ``packaging/smoke_exe.py`` API (stdlib only; may import fra for the spec table)
 ------------------------------------------------------------------------------
-``windows_system_dirs(env=None) -> list[str]``   SystemRoot\\System32, SystemRoot, SystemRoot\\System32\\Wbem (from env SystemRoot).
+``windows_system_dirs(env=None) -> list[str]``   SystemRoot\\System32, SystemRoot\\System32\\Wbem (from env SystemRoot).
 ``scrubbed_env(base_env, system_dirs, config_dir) -> dict[str, str]``
     PATH = os.pathsep.join(system_dirs) only; PYTHONHOME, PYTHONPATH, PYTHONSTARTUP, PYTHONUSERBASE, VIRTUAL_ENV, CONDA_PREFIX
     removed; APPDATA and XDG_CONFIG_HOME = str(config_dir) (the exe reads settings.json there, fra.settings.default_path);
