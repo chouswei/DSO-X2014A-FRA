@@ -88,7 +88,7 @@ PROVISIONAL_OPTIONS: Mapping[str, str] = {
     "exportFormat": "--export-format",
     "overwrite": "--overwrite",
 }
-PROVISIONAL_EXPORT_FORMATS = ("csv", "json")  # json is accepted but refused: no JSON exporter exists
+PROVISIONAL_EXPORT_FORMATS = ("csv", "json")
 PROVISIONAL_SUBCOMMAND = "cli"
 
 # Exit code of a sweep that ends failed without a start refusal: link faults read as a
@@ -107,6 +107,9 @@ PROVISIONAL_EXPORT_ONLY_COMPLETE = True
 # Bounds of the waits (open decisions: the desk fixes no value). Used when the setting is unset.
 DEFAULT_CONNECT_WAIT_MARGIN = 5.0  # s added to connectTimeout + commandTimeout for the connect wait
 DEFAULT_STOP_WAIT = 5.0  # s, wait for the worker after requestStop when commandTimeout is unset
+# PROVISIONAL (FRA-CLI-07): the off command's own timeout; the desk has no separate setting, so it is read
+# as the per-command timeout. The stop wait is commandTimeout + this.
+OFF_COMMAND_TIMEOUT_IS_COMMAND_TIMEOUT = True
 DEFAULT_SHUTDOWN_WAIT = 10.0  # s, shutdown join when safeStopBound is unset
 ERROR_GRACE = 2.0  # s a lone error event may stand without a status before the sweep counts as refused
 POLL_INTERVAL = 0.02  # s between drains
@@ -205,7 +208,8 @@ class CliSession:
 
     def __init__(self, settings: Settings, facade: WorkerFacade | None, store: ResultStore, exporter: Any,
                  out: TextIO, err: TextIO, stop: threading.Event, *, progress: bool, overwrite: bool,
-                 export_path: str | None, export_format: str | None) -> None:
+                 export_path: str | None, export_format: str | None, json_exporter: Any = None) -> None:
+        self.json_exporter = json_exporter
         self.settings = settings
         self.facade = facade
         self.store = store
@@ -284,7 +288,9 @@ class CliSession:
         if not self.stopped and self.stop.is_set():
             self.stopped = True
             self._post(SweepCommandCode.requestStop)
-            self.stop_deadline = time.monotonic() + (self.settings.commandTimeout or DEFAULT_STOP_WAIT)
+            command_timeout = self.settings.commandTimeout or DEFAULT_STOP_WAIT
+            off_timeout = command_timeout if OFF_COMMAND_TIMEOUT_IS_COMMAND_TIMEOUT else 0.0
+            self.stop_deadline = time.monotonic() + command_timeout + off_timeout
 
     stop_deadline = 0.0
 
@@ -445,11 +451,13 @@ class CliSession:
         n = len(self.store.snapshot())
         if self.export_path is None:
             return False, "usage: exportPath is required"
-        if self.export_format == "json":
-            return False, "usage: exportFormat json is not supported (csv only)"
-        if self.exporter is None:
+        fmt = self.export_format or "csv"
+        if fmt not in PROVISIONAL_EXPORT_FORMATS:
+            return False, f"usage: unknown exportFormat {fmt}"
+        exporter = self.json_exporter if fmt == "json" else self.exporter
+        if exporter is None:
             return False, "usage: no exporter is available"
-        reply = self.exporter.export(ExportRequest(path=self.export_path, overwriteConfirmed=self.overwrite))
+        reply = exporter.export(ExportRequest(path=self.export_path, overwriteConfirmed=self.overwrite))
         if reply.result is ExportOutcome.exported:
             return True, f"exported {n} points to {self.export_path}"
         return False, reply.result.value
@@ -509,8 +517,9 @@ def _settings_from(ns: argparse.Namespace, command: CliCommand) -> Settings:
 
 
 def main(argv: Sequence[str], *, worker_factory: WorkerFactory | None = None,
-         store: ResultStore | None = None, exporter: Any = None, stdout: TextIO | None = None,
-         stderr: TextIO | None = None, stop_event: threading.Event | None = None) -> int:
+         store: ResultStore | None = None, exporter: Any = None, json_exporter: Any = None,
+         stdout: TextIO | None = None, stderr: TextIO | None = None,
+         stop_event: threading.Event | None = None) -> int:
     """Run one CLI command; ``argv`` is the argument list after the ``cli`` subcommand. Returns the exit
     code. Never raises SystemExit and never prompts."""
     out = stdout if stdout is not None else sys.stdout
@@ -531,7 +540,8 @@ def main(argv: Sequence[str], *, worker_factory: WorkerFactory | None = None,
         factory = worker_factory if worker_factory is not None else _default_worker_factory(st)
         facade = factory(settings)
     session = CliSession(settings, facade, st, exporter, out, err, stop, progress=ns.progress,
-                         overwrite=ns.overwrite, export_path=ns.exportPath, export_format=ns.exportFormat)
+                         overwrite=ns.overwrite, export_path=ns.exportPath, export_format=ns.exportFormat,
+                         json_exporter=json_exporter)
     handler: Any = None
     installed = threading.current_thread() is threading.main_thread()
     if installed:

@@ -37,6 +37,11 @@ def _flag(value: bool) -> str:
     return "true" if value else "false"
 
 
+def field_names() -> tuple[str, ...]:
+    """The CsvFile column names, in order (shared with the JSON export)."""
+    return tuple(HEADER.split(","))
+
+
 def csv_bytes(points: Sequence[MeasurementPoint]) -> bytes:
     """The whole CSV file for the points, in the given order."""
     lines = [HEADER]
