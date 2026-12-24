@@ -976,13 +976,13 @@ package FraModel {
         requirement def AcquisitionFailedReport {
             attribute requirementId = "FRA-ACQ-05";
             subject a : ScopeAcquisition;
-            doc /* The acquisition shall report a failed acquisition as the fault acquisitionFailed. */
-            doc /* Why: the sweep engine applies its fail table to the fault (retry up to a bound). */
+            doc /* The acquisition shall report a failed acquisition as the fault acquisitionFailed. A record that contains a hole code (byte 0 in BYTE format, 0x0000 in WORD format) is a failed acquisition: it is reported as acquisitionFailed, so the sweep engine retries the point up to maxRetries and then raises retryLimitReached, and it is never reported as clipped. */
+            doc /* Why: the sweep engine applies its fail table to the fault (retry up to a bound). A hole is a place where no data was acquired (Programmer's Guide p.737), so the record is not one finished acquisition and has no valid voltage. */
         }
         requirement def ClippingReport {
             attribute requirementId = "FRA-ACQ-06";
             subject a : ScopeAcquisition;
-            doc /* The acquisition shall report a clipped record as the fault clipped. */
+            doc /* The acquisition shall report a clipped record as the fault clipped. A sample is clipped when its code is 0x01 (clipped low) or 0xFF (clipped high) in BYTE format, or 0x0100 (clipped low) or 0xFF00 (clipped high) in WORD format (Programmer's Guide p.737). Only these exact codes count: there is no margin near the rails. */
             doc /* Why: a clipped record gives wrong amplitude and phase; the point is flagged. */
         }
         requirement def SingleAcquisition {
@@ -1014,7 +1014,7 @@ package FraModel {
         requirement def ConnectToHost {
             attribute requirementId = "FRA-LINK-03";
             subject l : InstrumentLink;
-            doc /* The instrument link shall connect to the oscilloscope at the host address and TCP port given by the user. */
+            doc /* The instrument link shall connect to the oscilloscope at the host address and TCP port given by the user. After a successful open, before the first command, the link shall send *CLS to clear the status and the error queue. The read of the error queue after the safe-off command is kept (FRA-CHK-09). */
             doc /* Why: Ethernet is the v0.1 link; USB is out of scope. The TCP port value is open. */
         }
         requirement def ConnectTimeout {
@@ -1231,6 +1231,12 @@ package FraModel {
             doc /* The probe ratio of each channel shall be x1 when the user has not set it, for the input and the output channel separately. Status: PROPOSED (owner approval needed). */
             doc /* Why: a missing setting must not stop a sweep or scale a channel by a guessed factor (FRA-ACQ-10). */
         }
+        requirement def AcquireModeSetup {
+            attribute requirementId = "FRA-ACQ-12";
+            subject a : ScopeAcquisition;
+            doc /* Before acquiring, the acquisition shall set the scope acquire type to NORMal (:ACQuire:TYPE NORMal, Programmer's Guide p.215) and the waveform data to unsigned (:WAVeform:UNSigned ON, p.755), in BYTE format, so that the codes 0x00, 0x01 and 0xFF mean hole, clipped low and clipped high (FRA-ACQ-05, FRA-ACQ-06). The acquisition shall never use the scope acquire types AVERage or HRESolution: averaging stays on the PC (FRA-SWP-05). */
+            doc /* Why: owner decision 2026-12-24. The special codes of p.737 hold only for unsigned data, and a scope-side average could hide a partly clipped sample and would put holes where no data came. */
+        }
         requirement def FrequencyList {
             attribute requirementId = "FRA-SWP-12";
             subject s : SweepEngine;
@@ -1421,8 +1427,8 @@ package FraModel {
             attribute minLsbCount : Natural = 8 {
                 @Common::OpenDecision { decider = "owner"; question = "Provisional minimum fitted amplitude of 8 LSB of the 8-bit sample for a valid bench tool record: to be confirmed or changed."; }
             }
-            doc /* The bench tool shall treat a record as invalid when any sample is at the ADC rail (byte value 0 or 255) or when the fitted amplitude is below the minimum count of LSBs (provisional 8 LSB). An invalid record makes its point an error: the tool reports that point as an error with the reason (clipped or too small), and the check cannot report pass while any point is an error. */
-            doc /* Why: a clipped or tiny record still fits a sine, so a good-looking gain or phase can hide a saturated or noise-limited reading; the check must not pass on it. */
+            doc /* The bench tool shall treat a record as invalid when any sample is a hole (byte 0) or a clipped sample (byte 1, clipped low, or byte 255, clipped high; Programmer's Guide p.737), or when the fitted amplitude is below the minimum count of LSBs (provisional 8 LSB). Only these exact codes count: there is no margin near the rails. An invalid record makes its point an error: the tool reports that point as an error with the reason hole, clipped or too small, checked in that order, and the check cannot report pass while any point is an error. A hole is not a clip: it marks a record that is not one finished acquisition, and the point never passes. */
+            doc /* Why: a clipped or tiny record still fits a sine, so a good-looking gain or phase can hide a saturated or noise-limited reading; the check must not pass on it. A hole is a place where no data was acquired (Programmer's Guide p.737); read as a voltage it is a false, plausible-looking negative value, so a record with a hole is rejected, not fitted. */
         }
         requirement def BenchToolScopeSetup {
             attribute requirementId = "FRA-CHK-11";
@@ -1436,7 +1442,7 @@ package FraModel {
             attribute recordPointCount : Natural = 1000 {
                 @Common::OpenDecision { decider = "owner"; question = "Provisional record length of 1000 points: to be confirmed or changed."; }
             }
-            doc /* Before the first point the bench tool shall set, on both channels, probe ratio 1:1, DC coupling, offset 0 and a vertical scale fitted to the stimulus amplitude (provisional: amplitude in Vpp divided by 5 per division, so 0.2 V per division at 1 Vpp); the WaveGen to a sine, High-Z load and offset 0; the trigger to edge mode with source CH1; and the waveform transfer to BYTE format, normal points mode, 1000 points. For each frequency f it shall set the time scale so that the screen holds at least 2 cycles (provisional: 5 cycles, time scale per division = (5 / f) / 10 s). */
+            doc /* Before the first point the bench tool shall set, on both channels, probe ratio 1:1, DC coupling, offset 0 and a vertical scale fitted to the stimulus amplitude (provisional: amplitude in Vpp divided by 5 per division, so 0.2 V per division at 1 Vpp); the WaveGen to a sine, High-Z load and offset 0; the trigger to edge mode with source CH1; the acquire type to NORMal (:ACQuire:TYPE NORMal), and the waveform transfer to BYTE format with unsigned data (:WAVeform:UNSigned ON), normal points mode, 1000 points. The bench tool never uses the acquire types AVERage or HRESolution. For each frequency f it shall set the time scale so that the screen holds at least 2 cycles (provisional: 5 cycles, time scale per division = (5 / f) / 10 s). */
             doc /* Why: the reading must not depend on whatever the scope was left set to; a fixed, stated setup makes a bench reading repeatable and keeps the record inside the ADC range. */
         }
         requirement def BenchToolOffConfirmed {
@@ -1556,6 +1562,7 @@ package FraModel {
             requirement samplingRule : SamplingRule;
             requirement probeRatioScaling : ProbeRatioScaling;
             requirement probeRatioDefault : ProbeRatioDefault;
+            requirement acquireModeSetup : AcquireModeSetup;
         }
         requirement def AnalysisGroup {
             attribute requirementId = "FRA-ANA-00";
@@ -1955,6 +1962,7 @@ package FraModel {
         verification def VerifySetupSettingsPersisted { subject s : SweepEngine; objective { verify fraSystem.sweep.setupSettingsPersisted; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host. Pass: the settings hold each named sweep setup value and both probe ratios; a fresh settings object has every value unset except the probe ratios (x1); a setup built from the settings equals the values saved. */ }
         verification def VerifyWaveGenReadBack { subject w : WaveGenControl; objective { verify fraSystem.stimulus.waveGenReadBack; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated WaveGen that rounds the set frequency. Pass: OutputReply.actualFrequency is the rounded value, and the point and the record of that frequency hold it as actualFrequency while frequency stays the requested one. */ }
         verification def VerifyScpiReplyTextOrBlock { subject l : InstrumentLink; objective { verify fraSystem.link.scpiReplyTextOrBlock; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument answering one text query and one waveform block. Pass: the text reply has text and no data; the block reply has the bytes in data (without the block header) and no text. */ }
+        verification def VerifyAcquireModeSetup { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.acquireModeSetup; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, simulated instrument that records the commands. Pass: :ACQuire:TYPE NORMal and :WAVeform:UNSigned ON are sent before the first acquisition, and no AVERage or HRESolution command is sent. */ }
         verification def VerifyProbeRatioDefault { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.probeRatioDefault; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host, SweepConfig with no probe ratio given. Pass: both inputProbe and outputProbe are x1. */ }
         verification def VerifyClippedFlag { subject a : ScopeAcquisition; objective { verify fraSystem.acquisition.clippedFlag; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with a synthetic clipped record. Pass: the point is kept with clipped = true and exported with its clipped column set. */ }
         verification def VerifyPhasorRatio { subject a : ScopeAcquisition; objective { verify fraSystem.signalAnalysis.phasorRatio; } metadata VerificationMethod { kind = VerificationMethodKind::test; } doc /* Level: host with synthetic phasors near +180 and -180 degrees, and at exactly -180. Pass: the phase is always in (-180, 180] and an exact -180 is reported as +180. */ }
