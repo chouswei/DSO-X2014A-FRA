@@ -35,11 +35,11 @@ PUBLIC API THE LINK MUST IMPLEMENT (package ``fra.link``, source in ``src/fra/li
                          the payload without the ``#<n><len>`` header and without the trailing
                          terminator. A command with ``expectsReply=False`` returns at once with
                          ``ScpiReply(text="", ok=True)`` and reads nothing. Text not in the table is
-                         read as a text line. Failure paths return ``ok=False`` and ``text=""``
-                         (not an exception) for: command timeout (``timedOut`` event unless
-                         ``suppressTimeoutEvent``), dropped connection (``lost`` event, link
-                         closed), SCPI error (``error`` event), exchange with no open link
-                         (``error`` event). Stray bytes left from an earlier failed exchange are
+                         read as a text line. Failure paths return ``ok=False`` (not an exception) for:
+                         command timeout (``timedOut`` event unless ``suppressTimeoutEvent``) and dropped
+                         connection (``lost`` event, link closed), both with ``text=""``; a SCPI
+                         error (``error`` event), which keeps the reply text; exchange with no open
+                         link (``error`` event). Stray bytes left from an earlier failed exchange are
                          discarded before each new command is sent.
   Module ``fra.link.errors`` (re-exported by ``fra.link``), all subclasses of ``LinkError``:
   ``MalformedBlockError``  a block reply whose header is not ``#<n><len>`` (including the
@@ -72,6 +72,8 @@ from fra.contracts import LinkEvent, LinkEventKind
 
 COMMAND_TIMEOUT = 0.3
 CONNECT_TIMEOUT = 0.5
+# Windows retries the SYN after a loopback RST (~1-2 s), so a closed-port open needs more than 0.5 s.
+REFUSED_CONNECT_TIMEOUT = 3.0
 
 
 class RecordingSink:
@@ -190,7 +192,7 @@ def link_errors():  # type: ignore[no-untyped-def]
     return errors
 
 
-def open_to(link, host: str, port: int):  # type: ignore[no-untyped-def]
+def open_to(link, host: str, port: int, timeout: float = CONNECT_TIMEOUT):  # type: ignore[no-untyped-def]
     from fra.contracts import OpenRequest
 
-    return link.open(OpenRequest(hostAddress=host, tcpPort=port, timeout=CONNECT_TIMEOUT))
+    return link.open(OpenRequest(hostAddress=host, tcpPort=port, timeout=timeout))

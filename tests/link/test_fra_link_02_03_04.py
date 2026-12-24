@@ -27,6 +27,7 @@ from fra.contracts.scpi_table import SCPI_TABLE
 from fra.sim import running_sim
 from tests.link.helpers import (
     CONNECT_TIMEOUT,
+    REFUSED_CONNECT_TIMEOUT,
     RecordingSink,
     closed_port,
     make_link,
@@ -108,7 +109,7 @@ def test_fra_link_03_open_connects_to_the_requested_address(monkeypatch: pytest.
 def test_fra_link_03_closed_port_is_refused_by_host() -> None:
     sink = RecordingSink()
     link = make_link(sink)
-    reply = open_to(link, "127.0.0.1", closed_port())
+    reply = open_to(link, "127.0.0.1", closed_port(), REFUSED_CONNECT_TIMEOUT)
     assert reply.result is OpenResult.refusedByHost
     assert sink.kinds == [LinkEventKind.failed]
     assert sink.events[0].detail
@@ -128,7 +129,8 @@ def test_fra_link_03_can_open_again_after_a_failed_open() -> None:
     sink = RecordingSink()
     link = make_link(sink)
     with running_sim() as sim:
-        assert open_to(link, "127.0.0.1", closed_port()).result is OpenResult.refusedByHost
+        refused = open_to(link, "127.0.0.1", closed_port(), REFUSED_CONNECT_TIMEOUT)
+        assert refused.result is OpenResult.refusedByHost
         assert open_to(link, sim.host, sim.port).result is OpenResult.opened
         assert sink.kinds == [LinkEventKind.failed, LinkEventKind.connected]
 

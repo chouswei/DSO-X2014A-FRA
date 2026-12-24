@@ -12,7 +12,14 @@ import time
 from fra.contracts import CloseRequest, LinkEventKind, OpenRequest, OpenResult, ScpiCommand
 from fra.contracts.scpi_table import SCPI_TABLE
 from fra.sim import running_sim
-from tests.link.helpers import COMMAND_TIMEOUT, RecordingSink, closed_port, make_link, open_to
+from tests.link.helpers import (
+    COMMAND_TIMEOUT,
+    REFUSED_CONNECT_TIMEOUT,
+    RecordingSink,
+    closed_port,
+    make_link,
+    open_to,
+)
 
 OPC = SCPI_TABLE["operationComplete"].command()
 IDENTIFY = SCPI_TABLE["identify"].command()
@@ -158,7 +165,8 @@ def test_fra_link_07_open_refuse_error_drop_one_event_each() -> None:
     sink = RecordingSink()
     link = make_link(sink, check_errors=True)
     # refuse
-    assert open_to(link, "127.0.0.1", closed_port()).result is OpenResult.refusedByHost
+    refused = open_to(link, "127.0.0.1", closed_port(), REFUSED_CONNECT_TIMEOUT)
+    assert refused.result is OpenResult.refusedByHost
     assert sink.kinds == [LinkEventKind.failed]
     with running_sim() as sim:
         # open
