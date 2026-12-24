@@ -89,7 +89,7 @@ class InstrumentLink:
         if self._sock is not None:
             self._drop()
         host, port = request.hostAddress, request.tcpPort
-        if not host or not host.strip() or port is None:
+        if not host or not host.strip() or port is None or not 0 < port < 65536:
             return self._open_failed(OpenResult.invalidAddress, "no host address or TCP port given")
         try:
             sock = socket.create_connection((host, port), request.timeout)
@@ -99,7 +99,7 @@ class InstrumentLink:
             return self._open_failed(OpenResult.refusedByHost, f"connection refused: {exc}")
         except TimeoutError as exc:
             return self._open_failed(OpenResult.timedOut, f"no connection in time: {exc}")
-        except (OSError, ValueError, OverflowError) as exc:
+        except (OSError, ValueError) as exc:
             return self._open_failed(OpenResult.refusedByHost, f"connect failed: {exc}")
         try:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -139,7 +139,7 @@ class InstrumentLink:
             reply = ScpiReply(text=line, ok=True)
         if not self._check_errors or self._sock is None:
             return reply
-        errors = self._drain_error_queue()
+        errors = self._drain_error_queue(cmd)
         if errors is None:
             return ScpiReply(text="", ok=False)
         if errors:
@@ -238,6 +238,15 @@ class InstrumentLink:
         del self._buf[:count]
         return out
 
+    def _take_stalling(self, count: int) -> bytes:
+        """Like _take, but the command timeout bounds each stall, not the whole transfer: the
+        deadline restarts whenever bytes arrive (a long block that keeps flowing is no timeout)."""
+        while len(self._buf) < count:
+            self._fill(time.monotonic() + self._command_timeout)
+        out = bytes(self._buf[:count])
+        del self._buf[:count]
+        return out
+
     def _read_line(self, deadline: float) -> str:
         while True:
             end = self._buf.find(_LF)
@@ -268,16 +277,16 @@ class InstrumentLink:
             started = True
             if first != _HASH:
                 self._malformed(f"block reply does not start with a hash: {first!r}")
-            n = self._take(1, deadline)
+            n = self._take_stalling(1)
             if not n.isdigit() or n == b"0":
                 self._malformed(f"block header has no definite length digit count: {n!r}")
-            digits = self._take(int(n), deadline)
+            digits = self._take_stalling(int(n))
             if not digits.isdigit():
                 self._malformed(f"block length is not decimal digits: {digits!r}")
-            payload = self._take(int(digits), deadline)
-            end = self._take(1, deadline)
+            payload = self._take_stalling(int(digits))
+            end = self._take_stalling(1)
             if end == _CR:
-                end = self._take(1, deadline)
+                end = self._take_stalling(1)
             if end != _LF:
                 self._malformed(f"block of {len(payload)} bytes is followed by {end!r}, not the terminator")
             return payload
@@ -298,7 +307,7 @@ class InstrumentLink:
         self._post(LinkEventKind.error, detail)
         raise MalformedBlockError(detail)
 
-    def _drain_error_queue(self) -> list[str] | None:
+    def _drain_error_queue(self, cmd: ScpiCommand) -> list[str] | None:
         """Read the error queue until it reports no error. None when that read failed."""
         found: list[str] = []
         for _ in range(_MAX_ERROR_READS):
@@ -308,7 +317,8 @@ class InstrumentLink:
             try:
                 line = self._read_line(time.monotonic() + self._command_timeout)
             except _Timeout:
-                self._post(LinkEventKind.timedOut, "no reply to the error queue read")
+                if not cmd.suppressTimeoutEvent:
+                    self._post(LinkEventKind.timedOut, "no reply to the error queue read")
                 return None
             except _Eof:
                 self._lost("connection lost while reading the error queue")
