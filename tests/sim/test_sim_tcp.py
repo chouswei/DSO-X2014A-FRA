@@ -43,21 +43,19 @@ def test_crlf_terminated_commands_are_accepted() -> None:
 
 
 def test_block_reply_is_read_by_its_length_and_matches_the_in_process_samples() -> None:
+    # A 4 Vpp, 1 kHz sine at 0.3 V/div swings the 8 bit record through every code, 0x0A
+    # included, so the framing case is reached through the stimulus alone (seeded noise).
     with running(noise_vrms=0.05, seed=5) as sim:
+        stimulate(sim, 1000.0, vpp=4.0, scale=0.3)
         c = RawClient(sim.host, sim.port)
-        found_newline = False
-        for k in range(1, 21):
-            c.send(cmd("channelScaleSet", channel=1, scale=0.1 + 0.05 * k))
-            c.send(cmd("waveformSource", channel=1))
-            c.send(cmd("digitize", ch_a=1, ch_b=2))
-            c.send(cmd("waveformData"))
-            raw = c.read_block()
-            payload = decode_block(raw)
-            assert len(payload) == 1000
-            if b"\n" in payload:
-                found_newline = True
-                break
-        assert found_newline, "no record had a 0x0A sample; the framing case went untested"
+        c.send(cmd("waveformSource", channel=1))
+        c.send(cmd("waveformData"))
+        raw = c.read_block()
+        payload = decode_block(raw)
+        assert len(payload) == 1000
+        assert b"\n" in payload, "no 0x0A sample in the record; the framing case went untested"
+        sim.write(cmd("waveformSource", channel=1))
+        assert payload == decode_block(sim.query_block(cmd("waveformData")))
         assert c.query("*OPC?") == "1", "stream stays in step after a block containing 0x0A"
         c.close()
 

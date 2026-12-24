@@ -108,7 +108,15 @@ def test_the_output_off_command_can_be_dropped_alone() -> None:
     sim.write(cmd("wgenOutputSet", state="OFF"))
     assert sim.output_is_on() is True, "output stays on: the safe-stop failure case"
     assert error_queue(sim) == [], "the drop is silent"
-    assert sim.command_log[-1] == cmd("wgenOutputSet", state="OFF"), "but the command is logged"
+    off = cmd("wgenOutputSet", state="OFF")
+    assert error_queue(sim) == []
+    # the error-queue reads are logged too, so OFF is no longer last: it is the last
+    # state-changing command, i.e. the last entry before the first :SYSTem:ERRor? read
+    log = list(sim.command_log)
+    assert off in log, "but the command is logged"
+    first_read = log.index(cmd("errorQuery"))
+    assert log[first_read - 1] == off
+    assert sim.output_is_on() is True, "still on after the error-queue reads"
     sim.write(cmd("wgenOutputSet", state="ON"))  # only the off command is dropped
     assert sim.output_is_on() is True
 
