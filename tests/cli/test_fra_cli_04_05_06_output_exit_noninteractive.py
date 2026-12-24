@@ -69,11 +69,11 @@ def test_fra_cli_04_without_the_progress_switch_there_is_no_per_point_output(tmp
 
 def test_fra_cli_04_an_error_event_detail_is_in_the_json_detail_and_on_stderr_with_its_kind(tmp_path: Path) -> None:
     facade = FakeFacade()
-    facade.on_drain = lambda f: f.push(LinkEvent(kind=LinkEventKind.connectionFailed, detail="no route to host"))
-    run = _identify(tmp_path, facade)
+    facade.on_drain = lambda f: f.push(LinkEvent(kind=LinkEventKind.failed, detail="no route to host"))
+    run = run_cli(argv(CliCommand.sweep, settingsFile=write_settings(tmp_path / "s.json")), facade=facade)
     doc = run.result()
     assert "no route to host" in str(doc["detail"])
-    assert "no route to host" in run.err and "connectionFailed" in run.err
+    assert "no route to host" in run.err and "failed" in run.err
 
 
 def test_fra_cli_04_stdout_stays_json_only_when_diagnostics_are_logged(tmp_path: Path) -> None:
