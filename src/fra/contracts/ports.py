@@ -1,4 +1,4 @@
-"""Port defs of FraModel::Interfaces (desk dso-x2014a-fra@d6f6a7f) as Protocols.
+"""Port defs of FraModel::Interfaces (SysMLEdge desk dso-x2014a-fra) as Protocols.
 
 Rule: each Protocol is the call surface of the side that RECEIVES the port's
 request flow; a reply flow is the return value. A port with only an out flow

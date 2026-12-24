@@ -1,18 +1,15 @@
-"""Items of FraModel::Items (desk dso-x2014a-fra@d6f6a7f) as frozen dataclasses.
+"""Items of FraModel::Items (SysMLEdge desk dso-x2014a-fra) as frozen dataclasses.
 
 Attribute names are the desk names. Quantities are plain floats in SI base
 units: frequency in Hz, voltage in V, duration in s, resistance in ohm.
 A desk multiplicity [0..1] is ``X | None`` with default None.
 
-Every dataclass field is a desk attribute. The only code-only names are
-convenience spellings that add no data: the SweepConfig constructor aliases
-(start, stop, points, settle, ch1, ch2) and the read-only property
-InstrumentLimits.wavegenAmplitudeMax.
+Every dataclass field is a desk attribute; there are no code-only aliases.
 """
 from __future__ import annotations
 
 import math
-from dataclasses import InitVar, dataclass, field
+from dataclasses import dataclass, field
 
 from .enums import (
     AcquireFaultKind,
@@ -86,11 +83,6 @@ class InstrumentLimits:
     sourceImpedance: float | None = None
     dutInputImpedance: float | None = None
 
-    @property
-    def wavegenAmplitudeMax(self) -> float | None:
-        """Read-only alias of waveGenAmplitudeMax (the Settings spelling)."""
-        return self.waveGenAmplitudeMax
-
 
 @dataclass(frozen=True, kw_only=True)
 class SweepConfig:
@@ -104,10 +96,8 @@ class SweepConfig:
     (FRA-ACQ-11). hostAddress and tcpPort are the only way the instrument
     address reaches the worker (FRA-SWP-17).
 
-    Short keyword aliases are accepted by the constructor only: start, stop,
-    points, settle, ch1, ch2 for startFrequency, stopFrequency, pointsPerDecade,
-    settleTime, inputChannel, outputChannel. Raises ValueError when a rule
-    (startBelowStop, countsAtLeastOne, settleNotNegative, channelsDiffer) fails.
+    Raises ValueError when a rule (startBelowStop, countsAtLeastOne,
+    settleNotNegative, channelsDiffer) fails; the message starts with the rule name.
     """
 
     startFrequency: float | None = None
@@ -127,36 +117,7 @@ class SweepConfig:
     tcpPort: int | None = None
     limits: InstrumentLimits = field(default_factory=InstrumentLimits)
 
-    start: InitVar[float | None] = None
-    stop: InitVar[float | None] = None
-    points: InitVar[int | None] = None
-    settle: InitVar[float | None] = None
-    ch1: InitVar[int | None] = None
-    ch2: InitVar[int | None] = None
-
-    def __post_init__(
-        self,
-        start: float | None,
-        stop: float | None,
-        points: int | None,
-        settle: float | None,
-        ch1: int | None,
-        ch2: int | None,
-    ) -> None:
-        aliases = (
-            ("startFrequency", start),
-            ("stopFrequency", stop),
-            ("pointsPerDecade", points),
-            ("settleTime", settle),
-            ("inputChannel", ch1),
-            ("outputChannel", ch2),
-        )
-        for name, value in aliases:
-            if value is None:
-                continue
-            if getattr(self, name) is not None:
-                raise ValueError(f"{name} given twice (by name and by alias)")
-            object.__setattr__(self, name, value)
+    def __post_init__(self) -> None:
         self._check()
 
     def _check(self) -> None:

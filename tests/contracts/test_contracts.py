@@ -48,14 +48,16 @@ def test_ports_are_runtime_checkable_protocols(name):
 
 
 def _cfg(**kw):
-    base = dict(start=10.0, stop=1000.0, points=5, settle=0.0, ch1=1, ch2=2)
+    base = dict(startFrequency=10.0, stopFrequency=1000.0, pointsPerDecade=5, settleTime=0.0,
+                inputChannel=1, outputChannel=2)
     base.update(kw)
     return c.SweepConfig(**base)
 
 
 def test_sweepconfig_valid_and_rejections():
     _cfg()
-    for bad in (dict(start=1000.0), dict(start=2000.0), dict(points=0), dict(settle=-0.1), dict(ch2=1)):
+    for bad in (dict(startFrequency=1000.0), dict(startFrequency=2000.0), dict(pointsPerDecade=0),
+                dict(settleTime=-0.1), dict(outputChannel=1)):
         with pytest.raises(ValueError):
             _cfg(**bad)
 

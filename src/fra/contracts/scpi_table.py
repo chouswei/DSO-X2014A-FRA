@@ -9,6 +9,10 @@ working spelling, not checked against the Keysight programmer's guide. When the
 owner confirms a command from the guide, set sim_defined=False and source to
 the guide reference in the same edit.
 
+The FRA-CHK-11 scope setup commands (channel coupling and offset, trigger
+mode and source, points mode) are spelled exactly as the bench through-check
+tool (fra_bench) sends them, so the bench and the app share one spelling.
+
 template is a str.format template; the named fields are listed in params.
 """
 from __future__ import annotations
@@ -40,6 +44,10 @@ class ScpiEntry:
             raise ValueError(f"{self.id}: expects {self.params}, got {tuple(values)}")
         return self.template.format(**values)
 
+    def command(self, **values: object) -> str:
+        """The command text with the parameters filled in (same checks as render)."""
+        return self.render(**values)
+
 
 def _e(id: str, template: str, reply: ReplyKind, *params: str) -> ScpiEntry:
     return ScpiEntry(id=id, template=template, reply_kind=reply, sim_defined=True, params=params)
@@ -49,6 +57,7 @@ _N, _T, _V, _B = ReplyKind.none, ReplyKind.text, ReplyKind.number, ReplyKind.blo
 
 _ENTRIES = (
     _e("identify", "*IDN?", _T),
+    _e("reset", "*RST", _N),
     _e("clearStatus", "*CLS", _N),
     _e("operationComplete", "*OPC?", _V),
     _e("errorQuery", ":SYSTem:ERRor?", _T),
@@ -62,12 +71,22 @@ _ENTRIES = (
     _e("wgenOutputQuery", ":WGEN:OUTPut?", _V),
     _e("channelProbeSet", ":CHANnel{channel}:PROBe {ratio}", _N, "channel", "ratio"),
     _e("channelScaleSet", ":CHANnel{channel}:SCALe {scale}", _N, "channel", "scale"),
+    _e("channelCouplingSet", ":CHANnel{channel}:COUPling {mode}", _N, "channel", "mode"),
+    _e("channelOffsetSet", ":CHANnel{channel}:OFFSet {offset}", _N, "channel", "offset"),
     _e("timebaseScaleSet", ":TIMebase:SCALe {scale}", _N, "scale"),
     _e("autoscale", ":AUToscale", _N),
+    _e("acquireRun", ":RUN", _N),
+    _e("acquireSingle", ":SINGle", _N),
     _e("stop", ":STOP", _N),
+    _e("sampleRateQuery", ":ACQuire:SRATe?", _V),
+    _e("memoryDepthQuery", ":ACQuire:POINts?", _V),
+    _e("triggerModeSet", ":TRIGger:MODE {mode}", _N, "mode"),
+    _e("triggerEdgeSourceSet", ":TRIGger:EDGE:SOURce {source}", _N, "source"),
+    _e("triggerEdgeLevelSet", ":TRIGger:EDGE:LEVel {level}", _N, "level"),
     _e("digitize", ":DIGitize CHANnel{ch_a},CHANnel{ch_b}", _N, "ch_a", "ch_b"),
     _e("waveformSource", ":WAVeform:SOURce CHANnel{channel}", _N, "channel"),
     _e("waveformFormatByte", ":WAVeform:FORMat BYTE", _N),
+    _e("waveformPointsMode", ":WAVeform:POINts:MODE {mode}", _N, "mode"),
     _e("waveformPoints", ":WAVeform:POINts {count}", _N, "count"),
     _e("waveformPreamble", ":WAVeform:PREamble?", _T),
     _e("waveformData", ":WAVeform:DATA?", _B),

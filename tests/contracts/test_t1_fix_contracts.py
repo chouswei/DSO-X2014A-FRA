@@ -95,7 +95,8 @@ def test_shutdown_returns_a_result_not_none():
 
 
 def _cfg(**kw):
-    base = dict(start=10.0, stop=1000.0, points=5, settle=0.0, ch1=1, ch2=2,
+    base = dict(startFrequency=10.0, stopFrequency=1000.0, pointsPerDecade=5, settleTime=0.0,
+                inputChannel=1, outputChannel=2,
                 hostAddress="host.example", tcpPort=5025)
     base.update(kw)
     return c.SweepConfig(**base)
@@ -115,7 +116,7 @@ def test_fake_worker_is_a_worker_facade():
 
 def test_swp_15_setup_while_running_refused_and_sweep_unchanged():
     w = FakeWorker()
-    first, second = _cfg(points=5), _cfg(points=9)
+    first, second = _cfg(pointsPerDecade=5), _cfg(pointsPerDecade=9)
     w.post_command(first)
     w.post_command(_cmd(c.SweepCommandCode.requestStart))
     w.drain_status()
@@ -128,8 +129,8 @@ def test_swp_15_setup_while_running_refused_and_sweep_unchanged():
 
 def test_swp_16_start_uses_last_accepted_setup():
     w = FakeWorker()
-    w.post_command(_cfg(points=5))
-    last = _cfg(points=7)
+    w.post_command(_cfg(pointsPerDecade=5))
+    last = _cfg(pointsPerDecade=7)
     w.post_command(last)
     w.post_command(_cmd(c.SweepCommandCode.requestStart))
     assert w.running_config is last

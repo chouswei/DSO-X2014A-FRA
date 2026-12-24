@@ -2,6 +2,7 @@
 import dataclasses
 
 from fra import settings as s
+from fra.contracts import OutputLoad
 
 
 def test_fresh_settings_all_unset_except_tcp_port_and_probes():
@@ -30,11 +31,11 @@ def test_load_missing_file_gives_defaults(tmp_path):
 
 
 def test_limits_from_unset_settings_all_none():
-    lim = s.Settings().to_limits()
+    lim = s.Settings().to_limits(OutputLoad.fiftyOhm)
     assert all(getattr(lim, f.name) is None for f in dataclasses.fields(lim))
 
 
 def test_limits_carry_set_values():
     st = s.Settings()
     st.wavegenAmplitudeMax = 5.0
-    assert s.Settings.to_limits(st).wavegenAmplitudeMax == 5.0
+    assert s.Settings.to_limits(st, OutputLoad.fiftyOhm).waveGenAmplitudeMax == 5.0
