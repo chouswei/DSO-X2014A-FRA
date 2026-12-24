@@ -33,6 +33,10 @@ CLIP_GAIN = 100.0  # an injected clip drives the signal far past the vertical ra
 MIN_SCALE_V = 1e-3
 DEFAULT_TIMEBASE_S = 1e-3
 DEFAULT_POINTS = 1000
+NORMAL_POINTS = (100, 250, 500, 1000)  # :WAVeform:POINts in the normal points mode (normalPoints)
+ADC_RATE = 1e9  # sampleRatePerChannel with both channels digitized, in Sa/s
+HOLE_EVERY = 100  # an injected hole record carries a code 0 sample at every 100th point
+DEFAULT_IDN_VENDOR = "AGILENT TECHNOLOGIES"
 POLL_S = 0.1
 LOOPBACK = "127.0.0.1"
 
@@ -65,10 +69,10 @@ class _Record:
 
 @dataclass
 class _Fault:
-    kind: str  # delay | no_reply | drop | error | ignore_off | clip
+    kind: str  # delay | no_reply | drop | error | ignore_off | clip | hole
     command_id: str | None
     times: int | None  # None = every time
-    channel: int = 0  # clip only
+    channel: int = 0  # clip and hole only
     seconds: float = 0.0
     code: int = 0
     message: str = ""
@@ -128,6 +132,7 @@ class SimInstrument:
         memory_depth: int = 100_000,
         sample_rate_max: float = 2e9,
         freq_offset_hz: float = 0.0,
+        idn_vendor: str = DEFAULT_IDN_VENDOR,
         channel_dt_s: float = 0.0,
         probe_physical: Mapping[int, float] | None = None,
         table: Mapping[str, ScpiEntry] | None = None,
@@ -137,6 +142,7 @@ class SimInstrument:
         self.dut: Dut = dut if dut is not None else RcDut()
         self.noise_vrms = noise_vrms
         self.freq_offset_hz = freq_offset_hz
+        self.idn_vendor = idn_vendor
         self.channel_dt_s = channel_dt_s
         self.memory_depth = memory_depth
         self.sample_rate_max = sample_rate_max
@@ -166,12 +172,13 @@ class SimInstrument:
         self._output_on = False
         self._function = "SIN"
         self._freq = 1000.0
-        self._amp = 1.0  # volts peak to peak
+        self._amp = 0.5  # volts peak to peak (*RST default)
         self._woffset = 0.0
-        self._load = "FIFTY"
-        self._scale: dict[int, float] = {1: 1.0, 2: 1.0}
+        self._load = "ONEM"
+        self._scale: dict[int, float] = {1: 5.0, 2: 5.0}
         self._coffset: dict[int, float] = {1: 0.0, 2: 0.0}
-        self._probe_ratio: dict[int, float] = {1: 1.0, 2: 1.0}
+        self._probe_ratio: dict[int, float] = {1: 10.0, 2: 10.0}
+        self._channel_on: dict[int, bool] = {1: True, 2: False}
         self._timebase = DEFAULT_TIMEBASE_S
         self._points = DEFAULT_POINTS
         self._source = 1
@@ -190,6 +197,19 @@ class SimInstrument:
             load=self._load,
         )
 
+    def probe_ratio(self, channel: int) -> float:
+        with self._lock:
+            return self._probe_ratio[channel]
+
+    def vertical_scale(self, channel: int) -> float:
+        """Volts per division."""
+        with self._lock:
+            return self._scale[channel]
+
+    def channel_is_on(self, channel: int) -> bool:
+        with self._lock:
+            return self._channel_on[channel]
+
     def output_is_on(self) -> bool:
         with self._lock:
             return self._output_on
@@ -207,7 +227,11 @@ class SimInstrument:
     def _actual_freq(self) -> float:
         return self._freq + self.freq_offset_hz
 
+    def _adc_rate(self) -> float:
+        return min(self.sample_rate_max, ADC_RATE)
+
     def _sample_rate(self) -> float:
+        """The record rate: the spacing of the points of one record (preamble xincrement)."""
         points = min(self._points, self.memory_depth)
         return min(self.sample_rate_max, points / (10.0 * self._timebase))
 
@@ -266,6 +290,12 @@ class SimInstrument:
         if channel not in (1, 2):
             raise ValueError(f"no channel {channel!r}")
         self._add_fault(_Fault("clip", None, times, channel=channel))
+
+    def inject_hole_record(self, channel: int, times: int | None = 1) -> None:
+        """The next record(s) of the channel carry code 0 samples (holes, FRA-ACQ-05)."""
+        if channel not in (1, 2):
+            raise ValueError(f"no channel {channel!r}")
+        self._add_fault(_Fault("hole", None, times, channel=channel))
 
     def _take(self, kind: str, command_id: str | None = None, channel: int = 0) -> _Fault | None:
         for fault in self._faults:
@@ -330,7 +360,7 @@ class SimInstrument:
     # ----- handlers: one per table id, named _h_<id> ---------------------------------------
 
     def _h_identify(self, v: Mapping[str, str]) -> str:
-        return "Keysight Technologies,DSO-X 2014A,SIMULATED,1.00"
+        return f"{self.idn_vendor},DSO-X 2014A,SIMULATED,1.00"
 
     def _h_reset(self, v: Mapping[str, str]) -> None:
         self._reset_state()
@@ -415,6 +445,12 @@ class SimInstrument:
             # 8 divisions: half the range is 4 * scale, so scale = peak / 3 leaves margin
             self._scale[ch] = max((peak + 4.0 * self.noise_vrms) / 3.0, MIN_SCALE_V)
 
+    def _h_acquireTypeSet(self, v: Mapping[str, str]) -> None:
+        return None
+
+    def _h_waveformUnsignedSet(self, v: Mapping[str, str]) -> None:
+        return None
+
     def _h_acquireRun(self, v: Mapping[str, str]) -> None:
         return None
 
@@ -425,7 +461,7 @@ class SimInstrument:
         return None
 
     def _h_sampleRateQuery(self, v: Mapping[str, str]) -> str:
-        return repr(self._sample_rate())
+        return repr(self._adc_rate())
 
     def _h_memoryDepthQuery(self, v: Mapping[str, str]) -> str:
         return str(self.memory_depth)
@@ -453,8 +489,8 @@ class SimInstrument:
 
     def _h_waveformPoints(self, v: Mapping[str, str]) -> None:
         n = _int(v, "count")
-        if n < 1:
-            raise _ScpiError(OUT_OF_RANGE)
+        if n not in NORMAL_POINTS:
+            raise _ScpiError(ILLEGAL_VALUE)
         self._points = n
 
     def _h_waveformPreamble(self, v: Mapping[str, str]) -> str:
@@ -486,6 +522,7 @@ class SimInstrument:
 
     def _make_record(self, ch: int, points: int, xinc: float) -> _Record:
         clip = self._take("clip", None, ch) is not None
+        hole = self._take("hole", None, ch) is not None
         yinc = self._scale[ch] / COUNTS_PER_DIV
         yorigin = self._coffset[ch]
         probe = self.probe_physical[ch]
@@ -506,7 +543,9 @@ class SimInstrument:
             if clip:
                 v *= CLIP_GAIN
             code = round((v - yorigin) / yinc) + CENTRE
-            samples[k] = min(255, max(0, code))
+            samples[k] = min(255, max(1, code))  # codes 1..255: 1 and 255 clip, 0 is a hole
+            if hole and k % HOLE_EVERY == HOLE_EVERY // 2:
+                samples[k] = 0
         return _Record(payload=bytes(samples), points=points, xinc=xinc, yinc=yinc, yorigin=yorigin)
 
     # ----- loopback TCP server ------------------------------------------------------------

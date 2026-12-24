@@ -74,6 +74,7 @@ class InstrumentLink:
         self._table = table
         self._patterns = [(*_template_pattern(e.template), e) for e in table.values()]
         self._error_query = table["errorQuery"].command()
+        self._clear_status = table["clearStatus"].command()
         self._sock: socket.socket | None = None
         self._owner: int | None = None
         self._buf = bytearray()
@@ -108,6 +109,9 @@ class InstrumentLink:
         self._sock = sock
         self._owner = threading.get_ident()
         self._buf.clear()
+        if not self._send(self._clear_status):  # FRA-LINK-03: *CLS before the first command
+            self._drop()
+            return self._open_failed(OpenResult.refusedByHost, "connection lost while sending the status clear")
         self._post(LinkEventKind.connected, f"connected to {host} port {port}")
         return OpenReply(result=OpenResult.opened)
 

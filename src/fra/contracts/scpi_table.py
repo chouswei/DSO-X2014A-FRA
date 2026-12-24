@@ -83,6 +83,8 @@ _ENTRIES = (
     _e("triggerModeSet", ":TRIGger:MODE {mode}", _N, "mode"),
     _e("triggerEdgeSourceSet", ":TRIGger:EDGE:SOURce {source}", _N, "source"),
     _e("triggerEdgeLevelSet", ":TRIGger:EDGE:LEVel {level}", _N, "level"),
+    _e("acquireTypeSet", ":ACQuire:TYPE NORMal", _N),
+    _e("waveformUnsignedSet", ":WAVeform:UNSigned ON", _N),
     _e("digitize", ":DIGitize CHANnel{ch_a},CHANnel{ch_b}", _N, "ch_a", "ch_b"),
     _e("waveformSource", ":WAVeform:SOURce CHANnel{channel}", _N, "channel"),
     _e("waveformFormatByte", ":WAVeform:FORMat BYTE", _N),
