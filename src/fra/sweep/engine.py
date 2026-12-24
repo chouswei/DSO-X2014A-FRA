@@ -169,6 +169,8 @@ class SweepEngine:
             handler()
         except LinkError as exc:
             self._recover(f"link error: {exc}", SweepFault.linkError)
+        except Exception as exc:  # an unexpected bug must not leave the output on (FRA-SYS-04)
+            self._recover_unexpected(exc)
 
     def status(self) -> SweepStatus:
         return self._status
@@ -341,6 +343,10 @@ class SweepEngine:
         except LinkError as exc:
             self._error(f"link error: {exc}")
             outcome = self._event_fault() or SweepFault.linkError
+        except Exception as exc:  # an unexpected bug: the output state is unknown, switch it off
+            self._error(f"unexpected error: {type(exc).__name__}: {exc}")
+            self._output_known_off = False
+            outcome = SweepFault.linkError
         self._end_sweep(outcome)
 
     def _point(self, index: int, frequency: float, cfg: SweepConfig, wavegen: WaveGenPort) -> _Outcome:
@@ -492,6 +498,17 @@ class SweepEngine:
         self._error(detail)
         self._safe_off()
         self._set(stateName=ST.failed, lastFault=fault)
+
+    def _recover_unexpected(self, exc: Exception) -> None:
+        """Any other exception from a command handler: output off first, then failed; the worker
+        loop goes on (FRA-SYS-04, FRA-SAFE-01). The output state is unknown, so off is always sent."""
+        self._error(f"unexpected error: {type(exc).__name__}: {exc}")
+        self._output_known_off = False
+        try:
+            self._safe_off()
+        except Exception:  # noqa: BLE001 - best effort; the failed state must still be published
+            self._set(outputStateUnknown=True)
+        self._set(stateName=ST.failed, lastFault=SweepFault.linkError)
 
     def _refuse(self, refusal: StartRefusal, detail: str) -> None:
         self._error(detail)
