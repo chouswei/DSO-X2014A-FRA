@@ -25,6 +25,9 @@ API THE PERFORMER MUST IMPLEMENT (module ``fra.cli``, source ``src/fra/cli.py``,
     Only ``post_command``, ``drain_status``, ``drain_points``, ``start`` and ``shutdown`` of the facade are
     used. The CLI sends no SCPI and imports no socket, link, instrument, sim or SCPI table module.
 
+Command words are the desk CliCommand names (identify, sweep, selfCheck, exportResults, status); ``argv()``
+builds them from the enum, not from the spec table.
+
 ``fra.cli.PROVISIONAL_SPEC``  (the ONE provisional spec table, T11 PROVISIONAL CLI SPEC TABLE, flagged
     provisional so the owner's answer is one edit). Frozen dataclass ``fra.cli.CliSpec`` with:
       provisional  True
@@ -111,7 +114,7 @@ def argv(command: CliCommand, *flags: str, **options: object) -> list[str]:
     """A command line from the provisional spec table: command, then ``key=value`` options by key.
     A value of True is a switch (no value); a list is not allowed."""
     table = spec()
-    out = [table.commands[command]]
+    out = [command.value]  # the desk spelling (CliCommand enum, FRA-CLI-02), not the provisional table
     for key in flags:  # switches
         out.append(table.options[key])
     for key, value in options.items():
