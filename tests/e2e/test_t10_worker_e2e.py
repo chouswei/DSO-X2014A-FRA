@@ -8,7 +8,7 @@ import dataclasses
 import json
 from pathlib import Path
 
-from fra.contracts import ExportOutcome, LinkEventKind, SelfCheckResult
+from fra.contracts import ExportOutcome, LinkEvent, LinkEventKind, SelfCheckResult
 from fra.selfcheck import RcSelfCheck
 from fra.selfcheck.through import check_through
 from tests.e2e.helpers import (
@@ -18,6 +18,7 @@ from tests.e2e.helpers import (
     gui_run,
     rig_settings,
     sim_rig,
+    wait_until,
 )
 
 
@@ -39,7 +40,7 @@ def test_fra_sys_01_a_20_point_rc_sweep_runs_end_to_end_and_the_rc_self_check_pa
             assert [float(r["frequency"]) for r in rows] == [p.frequency for p in pts]
         finally:
             g.close()
-        assert not sim.output_is_on and sim.command_log[-1] != ON_TEXT
+        assert not sim.output_is_on() and sim.command_log[-1] != ON_TEXT
 
 
 def test_fra_sys_01_the_setup_is_posted_before_connect_and_drains_work_after_shutdown() -> None:
@@ -89,15 +90,35 @@ def test_fra_safe_01_a_link_drop_mid_sweep_reports_failure_and_the_front_end_see
             g.close()
 
 
-def test_fra_safe_01_an_scpi_error_shows_as_a_link_event_error_with_detail_in_the_front_end_status() -> None:
+def test_fra_safe_01_an_scpi_error_shows_as_a_link_event_error_with_detail_in_the_drained_events() -> None:
+    # Desk FRA-LINK-05 "shall report each SCPI or link error to its caller" and FRA-LINK-07 "report ... the events connected,
+    # failed, error, lost and timedOut"; no desk requirement keeps the detail in the status text after the sweep ends failed.
+    drained: list[object] = []
+
+    def recording_builder(settings: object, *, points: object = None) -> object:
+        from fra.sweep import SweepWorker
+
+        worker = SweepWorker(settings, points=points)  # type: ignore[arg-type]
+        inner = worker.drain_status
+
+        def drain() -> list[object]:
+            items = inner()
+            drained.extend(items)
+            return items
+
+        worker.drain_status = drain  # type: ignore[method-assign]
+        return worker
+
     with sim_rig() as sim:
-        g = gui_run(rig_settings(sim))
+        g = gui_run(rig_settings(sim), worker_builder=recording_builder)
         try:
             g.controller.connect()
             assert g.until_state("idle")
             sim.inject_error("wgenFrequencySet", code=-200, message="Execution error", times=1)
             g.controller.start()
-            assert g.until_status_contains("Execution error"), g.controller.status_text
+            assert wait_until(lambda: (g.poll(), any(
+                isinstance(i, LinkEvent) and i.kind is LinkEventKind.error and "Execution error" in (i.detail or "")
+                for i in drained))[1]), g.controller.status_text
         finally:
             g.close()
 
@@ -114,7 +135,7 @@ def test_fra_safe_01_after_a_stop_the_sim_output_is_off() -> None:
             assert g.until_state("idle") or g.until_state("disconnected")
         finally:
             g.close()
-        assert not sim.output_is_on
+        assert not sim.output_is_on()
         assert OFF_TEXT in sim.command_log
 
 

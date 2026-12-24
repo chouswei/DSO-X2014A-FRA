@@ -45,7 +45,7 @@ def test_cli_e2e_sweep_against_the_sim_writes_the_json_result_with_the_success_c
     doc = json.loads(out)
     assert rc == doc["exitCode"] == exit_code(CliExitCode.success), out
     assert doc["pointCount"] == POINTS and doc["ok"] is True  # points stored once, not twice
-    assert not sims[0].output_is_on
+    assert not sims[0].output_is_on()
 
 
 def test_cli_e2e_sweep_exports_csv_and_json_through_the_real_exporters(tmp_path: Path) -> None:
@@ -63,7 +63,7 @@ def test_cli_e2e_sweep_exports_csv_and_json_through_the_real_exporters(tmp_path:
 
 def test_cli_e2e_a_refusal_with_unset_limits_gives_sweep_refused_and_no_wavegen_on(tmp_path: Path) -> None:
     sims: list[Any] = []
-    sfile = _sweep_file(tmp_path, wavegenAmplitudeMax=None)
+    sfile = _sweep_file(tmp_path, wavegenAmplitudeMaxHighZ=None)
     rc, out, _ = cli_via_app(_args(CliCommand.sweep, sfile), sim_factory=sim_factory_for(sims))
     assert rc == json.loads(out)["exitCode"] == exit_code(CliExitCode.sweepRefused)
     assert ON_TEXT not in sims[0].command_log
@@ -94,7 +94,7 @@ def test_cli_e2e_an_injected_stop_mid_sweep_gives_aborted_with_the_sim_output_of
     rc, out, _ = cli_via_app(_args(CliCommand.sweep, sfile), sim_factory=sim_factory_for(sims), stop_event=stop)
     t.join(5)
     assert rc == json.loads(out)["exitCode"] == exit_code(CliExitCode.aborted)
-    assert not sims[0].output_is_on and OFF_TEXT in sims[0].command_log
+    assert not sims[0].output_is_on() and OFF_TEXT in sims[0].command_log
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="real SIGINT on ubuntu; windows uses the injected stop")
@@ -115,7 +115,7 @@ def test_cli_e2e_a_real_sigint_mid_sweep_gives_aborted_with_the_sim_output_off(t
     rc, out, _ = cli_via_app(_args(CliCommand.sweep, sfile), sim_factory=sim_factory_for(sims))
     t.join(5)
     assert rc == json.loads(out)["exitCode"] == exit_code(CliExitCode.aborted)
-    assert not sims[0].output_is_on
+    assert not sims[0].output_is_on()
 
 
 def test_cli_e2e_identify_through_the_root_reports_the_instrument_identification(tmp_path: Path) -> None:

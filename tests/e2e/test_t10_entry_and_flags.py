@@ -104,13 +104,13 @@ def test_t10_selftest_runs_a_headless_sweep_on_the_sim_and_exits_0() -> None:
     assert rc == 0
     log = sims[0].command_log
     assert ON_TEXT in log and OFF_TEXT in log  # a sweep ran
-    assert not sims[0].output_is_on
+    assert not sims[0].output_is_on()
     assert sum(1 for c in log if c.startswith(":WGEN:FREQuency ")) >= POINTS
 
 
 def test_t10_selftest_exits_1_when_the_sweep_is_refused_and_sends_no_wavegen_on() -> None:
     sims: list[Any] = []
-    rc = app().run(["--selftest"], settings=rig_settings(None, wavegenAmplitudeMax=None),
+    rc = app().run(["--selftest"], settings=rig_settings(None, wavegenAmplitudeMaxHighZ=None),
                    sim_factory=sim_factory_for(sims))
     assert rc == 1
     assert ON_TEXT not in sims[0].command_log
