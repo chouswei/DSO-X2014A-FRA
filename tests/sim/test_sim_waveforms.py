@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import pytest
 
@@ -122,8 +123,9 @@ def test_too_small_vertical_scale_clips_the_record() -> None:
     stimulate(sim, 1000.0, vpp=4.0, scale=0.1)
     sim.write(cmd("waveformSource", channel=1))
     data = decode_block(sim.query_block(cmd("waveformData")))
-    assert min(data) == 0 and max(data) == 255
-    assert sum(1 for b in data if b in (0, 255)) > 100
+    # FRA-ACQ-06 (desk cadc342): clipped codes are 1 and 255; byte 0 is a hole, never a clip
+    assert min(data) == 1 and max(data) == 255
+    assert sum(1 for b in data if b in (1, 255)) > 100
 
 
 def test_adequate_scale_does_not_clip() -> None:
@@ -147,10 +149,10 @@ def test_autoscale_makes_the_signal_fit() -> None:
 
 def test_preamble_describes_the_record() -> None:
     sim = make_sim()
-    stimulate(sim, 1000.0, scale=0.3, cycles=8, points=800)
+    stimulate(sim, 1000.0, scale=0.3, cycles=8, points=500)
     sim.write(cmd("waveformSource", channel=1))
     pre = sim.query(cmd("waveformPreamble")).split(",")
-    assert int(pre[2]) == 800
+    assert int(pre[2]) == 500
     assert float(pre[4]) == pytest.approx(1.0 / float(sim.query(cmd("sampleRateQuery"))))
     assert float(pre[7]) == pytest.approx(0.3 / 32.0)
 
@@ -166,8 +168,8 @@ def test_record_longer_than_memory_depth_is_cut_to_the_depth() -> None:
 
 def test_a_shorter_record_than_the_depth_is_kept() -> None:
     sim = make_sim(memory_depth=5000)
-    stimulate(sim, 1000.0, points=200)
-    assert len(to_volts_and_xinc(sim, 1)[0]) == 200
+    stimulate(sim, 1000.0, points=250)  # normal points mode: 100, 250, 500 or 1000 (normalPoints)
+    assert len(to_volts_and_xinc(sim, 1)[0]) == 250
 
 
 def test_sample_rate_is_limited_to_the_maximum() -> None:
@@ -180,12 +182,14 @@ def test_sample_rate_is_limited_to_the_maximum() -> None:
     assert float(sim.query(cmd("waveformPreamble")).split(",")[4]) == pytest.approx(1e-5)
 
 
-def test_sample_rate_follows_points_and_timebase_below_the_maximum() -> None:
+def test_record_spacing_follows_points_and_timebase_below_the_maximum() -> None:
+    """Rewritten: the record spacing (preamble xincrement), not :ACQuire:SRATe?, follows the points."""
     sim = make_sim()
     sim.write(cmd("timebaseScaleSet", scale=1e-3))
     sim.write(cmd("waveformPoints", count=1000))
     sim.write(cmd("digitize", ch_a=1, ch_b=2))
-    assert float(sim.query(cmd("sampleRateQuery"))) == pytest.approx(1e5)
+    sim.write(cmd("waveformSource", channel=1))
+    assert float(sim.query(cmd("waveformPreamble")).split(",")[4]) == pytest.approx(1e-5)
 
 
 def test_single_takes_a_record_like_digitize() -> None:
@@ -200,3 +204,30 @@ def test_single_takes_a_record_like_digitize() -> None:
     v, dt, n = to_volts_and_xinc(sim, 1)
     assert n == 1000 and fit_sine(v, dt, 1000.0)[0] == pytest.approx(1.0, abs=0.05)
     assert error_queue(sim) == []
+
+
+# ---------------------------------------------------------------------------------------------
+# SCOPEFIX-2 red-first (desk cadc342). Module: src/fra/sim/instrument.py (class SimInstrument).
+# ---------------------------------------------------------------------------------------------
+def _overdriven(sim: Any, ch: int) -> bytes:
+    stimulate(sim, 1000.0, vpp=4.0, scale=0.1)  # both signs of the sine far outside the screen
+    sim.write(cmd("waveformSource", channel=ch))
+    return decode_block(sim.query_block(cmd("waveformData")))
+
+
+@pytest.mark.parametrize("ch", [1, 2])
+def test_overdriven_record_never_emits_code_zero(ch: int) -> None:
+    """FRA-ACQ-06: the ADC codes run 1..255; byte 0 is a hole, never a clip."""
+    sim = make_sim(dut=sim_api().ThroughDut())
+    data = _overdriven(sim, ch)
+    assert min(data) >= 1 and max(data) <= 255
+    assert 0 not in data
+
+
+@pytest.mark.parametrize("ch", [1, 2])
+def test_overdrive_clips_exactly_at_1_and_255(ch: int) -> None:
+    """FRA-ACQ-06: clipped low is code 1, clipped high is code 255; both appear, 0 never."""
+    sim = make_sim(dut=sim_api().ThroughDut())
+    data = _overdriven(sim, ch)
+    assert 1 in data and 255 in data
+    assert 0 not in data

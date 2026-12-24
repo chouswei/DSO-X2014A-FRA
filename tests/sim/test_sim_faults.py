@@ -131,7 +131,8 @@ def test_dropping_output_off_is_one_shot_by_default() -> None:
     assert not sim.output_is_on()
 
 
-def test_a_clipped_record_can_be_forced_on_one_channel() -> None:
+def test_a_clipped_record_uses_codes_1_and_255() -> None:
+    """FRA-ACQ-06 (rewrite of test_a_clipped_record_can_be_forced_on_one_channel): codes 1 and 255."""
     sim = make_sim()
     sim.inject_clip_record(2)
     stimulate(sim, 1000.0, vpp=1.0, scale=2.0)  # scale far too big for clipping on its own
@@ -139,12 +140,38 @@ def test_a_clipped_record_can_be_forced_on_one_channel() -> None:
     d1 = decode_block(sim.query_block(cmd("waveformData")))
     sim.write(cmd("waveformSource", channel=2))
     d2 = decode_block(sim.query_block(cmd("waveformData")))
-    assert 0 < min(d1) and max(d1) < 255
-    assert sum(1 for b in d2 if b in (0, 255)) > 20
+    assert 1 < min(d1) and max(d1) < 255
+    assert 0 not in d2 and 1 in d2 and 255 in d2
+    assert sum(1 for b in d2 if b in (1, 255)) > 20
     sim.write(cmd("digitize", ch_a=1, ch_b=2))  # one shot: the next record is clean
     sim.write(cmd("waveformSource", channel=2))
     d2b = decode_block(sim.query_block(cmd("waveformData")))
-    assert sum(1 for b in d2b if b in (0, 255)) == 0
+    assert sum(1 for b in d2b if b in (0, 1, 255)) == 0
+
+
+def _record(sim, channel: int) -> bytes:  # type: ignore[no-untyped-def]
+    sim.write(cmd("waveformSource", channel=channel))
+    return decode_block(sim.query_block(cmd("waveformData")))
+
+
+def test_a_hole_record_can_be_forced_on_one_channel() -> None:
+    """FRA-ACQ-05: new ``SimInstrument.inject_hole_record(channel, times=1)``; the record of that
+    channel holds byte 0 samples (holes), the other channel none; one shot by default."""
+    sim = make_sim()
+    sim.inject_hole_record(2, times=2)
+    for _ in range(2):
+        stimulate(sim, 1000.0, vpp=1.0, scale=0.3)
+        assert 0 not in _record(sim, 1)
+        d2 = _record(sim, 2)
+        assert 0 in d2 and sum(1 for b in d2 if b == 0) >= 1
+    stimulate(sim, 1000.0, vpp=1.0, scale=0.3)  # consumed after two records: clean again
+    assert 0 not in _record(sim, 2)
+    assert error_queue(sim) == []
+
+
+def test_inject_hole_record_refuses_an_unknown_channel() -> None:
+    with pytest.raises(ValueError):
+        make_sim().inject_hole_record(3)
 
 
 def test_inject_unknown_command_id_is_refused() -> None:

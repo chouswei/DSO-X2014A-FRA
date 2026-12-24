@@ -71,9 +71,11 @@ def test_state_is_kept_between_commands() -> None:
     assert (st.function, st.frequency_hz, st.amplitude_vpp, st.offset_v) == ("SIN", 2500.0, 1.5, 0.25)
     assert st.load.upper().startswith("FIFT")
     sim.write(cmd("timebaseScaleSet", scale=1e-3))
-    sim.write(cmd("waveformPoints", count=400))
+    sim.write(cmd("waveformPoints", count=500))  # normal points mode: 100, 250, 500 or 1000 only
     sim.write(cmd("digitize", ch_a=1, ch_b=2))
-    assert float(sim.query(cmd("sampleRateQuery"))) == pytest.approx(400 / 1e-2)
+    sim.write(cmd("waveformSource", channel=1))
+    # the record spacing follows points and timebase; :ACQuire:SRATe? is the ADC rate (SCOPEFIX-2)
+    assert float(sim.query(cmd("waveformPreamble")).split(",")[4]) == pytest.approx(1e-2 / 500)
 
 
 def test_reset_restores_defaults_but_keeps_the_command_log() -> None:
@@ -85,6 +87,30 @@ def test_reset_restores_defaults_but_keeps_the_command_log() -> None:
     sim.write(cmd("reset"))
     assert not sim.output_is_on()
     assert sim.wgen.frequency_hz != 5000.0
+    assert len(sim.command_log) == n + 1
+
+
+def test_reset_restores_the_instrument_defaults() -> None:
+    """*RST defaults of the real scope (research gap rows 32-33, Programmer's Guide p.153-155, p.765):
+    probe 10:1 and 5 V/div on both channels, CH1 on and CH2 off, WaveGen load ONEM and 0.5 Vpp.
+    New read-only observers on SimInstrument: ``probe_ratio(ch)``, ``vertical_scale(ch)`` (V/div),
+    ``channel_is_on(ch)``. The command log is kept."""
+    sim = make_sim()
+    sim.write(cmd("channelProbeSet", channel=1, ratio=1))
+    sim.write(cmd("channelProbeSet", channel=2, ratio=1))
+    sim.write(cmd("channelScaleSet", channel=1, scale=0.3))
+    sim.write(cmd("channelScaleSet", channel=2, scale=0.3))
+    sim.write(cmd("wgenLoadSet", load="FIFTy"))
+    sim.write(cmd("wgenAmplitudeSet", amplitude=2.0))
+    n = len(sim.command_log)
+    sim.write(cmd("reset"))
+    for ch in (1, 2):
+        assert sim.probe_ratio(ch) == 10.0
+        assert sim.vertical_scale(ch) == 5.0
+    assert sim.channel_is_on(1) is True and sim.channel_is_on(2) is False
+    assert sim.wgen.load.upper().startswith("ONEM")
+    assert sim.wgen.amplitude_vpp == 0.5
+    assert not sim.output_is_on()
     assert len(sim.command_log) == n + 1
 
 
