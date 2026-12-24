@@ -176,8 +176,16 @@ def test_fra_chk_04_works_with_the_real_result_store():
 
 
 def test_fra_chk_04_self_check_does_not_depend_on_the_analysis_package():
+    # Checked in a fresh interpreter so other tests that imported fra.analysis
+    # earlier in this process cannot change the result.
+    import subprocess
     import sys
 
-    import fra.selfcheck  # noqa: F401
-
-    assert not any(m == "fra.analysis" or m.startswith("fra.analysis.") for m in sys.modules)
+    code = (
+        "import sys\n"
+        "import fra.selfcheck\n"
+        "bad = [m for m in sys.modules if m == 'fra.analysis' or m.startswith('fra.analysis.')]\n"
+        "assert not bad, bad\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
