@@ -89,6 +89,7 @@ package DsoX2014AScope {
         item trigSlope : ScpiCommandItem { :>> header = ":TRIGger:EDGE:SLOPe"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.681 (missing in table)"; }
         item wavSource : ScpiCommandItem { :>> header = ":WAVeform:SOURce"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.749"; }
         item wavFormat : ScpiCommandItem { :>> header = ":WAVeform:FORMat"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.739"; }
+        item wavUnsigned : ScpiCommandItem { :>> header = ":WAVeform:UNSigned"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.755"; }
         item wavPointsMode : ScpiCommandItem { :>> header = ":WAVeform:POINts:MODE"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.742"; }
         item wavPoints : ScpiCommandItem { :>> header = ":WAVeform:POINts"; :>> replyForm = ScpiReplyForm::noReply; :>> guideRef = "PG p.740"; }
         item wavPreamble : ScpiCommandItem { :>> header = ":WAVeform:PREamble?"; :>> replyForm = ScpiReplyForm::textLine; :>> guideRef = "PG p.744"; }
@@ -341,7 +342,7 @@ package DsoX2014AScope {
         part od06 { @OpenDecision { :>> decider = "bench"; :>> question = "WaveGen settling after a frequency change, before acquisition (not in any source)."; } }
         part od07 { @OpenDecision { :>> decider = "bench"; :>> question = "Second socket connection, idle timeout, abrupt disconnect during :DIGitize, device clear over raw socket."; } }
         part od08 { @OpenDecision { :>> decider = "owner"; :>> question = "Accepted *IDN? vendor strings (AGILENT and/or KEYSIGHT TECHNOLOGIES); record firmware."; } }
-        part od09 { @OpenDecision { :>> decider = "owner"; :>> question = "PENDING OWNER: adopt 0x01/0xFF as clip and 0x00 as hole; revise FRA-CHK-10 text and bench/sim in a later proposal."; } }
+        part od09 { @OpenDecision { :>> decider = "owner"; :>> question = "DECIDED (owner decision 2026-12-24): clip = byte 1 or 255 (WORD 0x0100 or 0xFF00), exact codes only, no margin guard; hole = byte 0 (WORD 0x0000): bench tool point error with reason hole, app acquisitionFailed with the existing retry. The scope is set to :ACQuire:TYPE NORMal and :WAVeform:UNSigned ON, with no scope averaging. Carried by FRA-CHK-10, FRA-CHK-11, FRA-ACQ-05, FRA-ACQ-06 and FRA-ACQ-12."; } }
         part od10 { @OpenDecision { :>> decider = "owner"; :>> question = "FRA-ACQ-09 sample rate from preamble xIncrement instead of :ACQuire:SRATe??"; } }
         part od11 { @OpenDecision { :>> decider = "owner"; :>> question = "DECIDED: scope package is its own desk file. Still open: FraModel::Hardware::DsoX2014A specialises DsoX2014AScope::DsoX2014A or is replaced by it (FraModel not edited here)."; } }
         part od12 { @OpenDecision { :>> decider = "owner"; :>> question = "BW limit 20 MHz (DS/UG) or ~25 MHz (PG p.241) in the model?"; } }
