@@ -97,3 +97,7 @@ _ENTRIES = (
 SCPI_TABLE: Mapping[str, ScpiEntry] = {e.id: e for e in _ENTRIES}
 if len(SCPI_TABLE) != len(_ENTRIES):
     raise RuntimeError("duplicate SCPI command id")
+
+# Values of the {load} parameter of wgenLoadSet, keyed by the OutputLoad member name
+# (desk DsoX2014AScope enum WgenLoad; programmer's guide p.786: ONEMeg | FIFTy).
+WGEN_LOAD_TOKENS: Mapping[str, str] = {"highImpedance": "ONEMeg", "fiftyOhm": "FIFTy"}
