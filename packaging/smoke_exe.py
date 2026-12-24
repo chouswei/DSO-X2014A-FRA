@@ -58,7 +58,7 @@ class SmokeReport:
 
 
 def _get_ci(env: Mapping[str, str], key: str) -> str | None:
-    """Case-insensitive lookup: dict(os.environ) on Windows has upper-case keys (SYSTEMROOT), which the exe needs."""
+    """Case-insensitive lookup: dict(os.environ) on Windows has upper-case keys (SYSTEMROOT)."""
     for k, v in env.items():
         if k.lower() == key.lower():
             return v
