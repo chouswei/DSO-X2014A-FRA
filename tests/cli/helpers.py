@@ -241,29 +241,33 @@ def settings_without_setup(path: Path, sim: SimInstrument | None = None, **over:
 
 
 def run_cli(args: Sequence[str], *, facade: Any = None, store: ResultStore | None = None,
-            exporter: Any = None, stop_event: threading.Event | None = None) -> Run:
+            exporter: Any = None, json_exporter: Any = None,
+            stop_event: threading.Event | None = None) -> Run:
     """Call ``fra.cli.main`` with a fake facade (or the given worker factory); capture stdout and stderr."""
     api = cli_api()
     out, err = io.StringIO(), io.StringIO()
     factory: Callable[[Settings], Any] | None = (lambda _s: facade) if facade is not None else None
     rc = api.main(list(args), worker_factory=factory, store=store, exporter=exporter,
-                  stdout=out, stderr=err, stop_event=stop_event)
+                  json_exporter=json_exporter, stdout=out, stderr=err, stop_event=stop_event)
     return Run(rc=rc, out=out.getvalue(), err=err.getvalue(), facade=facade)
 
 
 @contextmanager
 def sim_cli(sim: SimInstrument, store: ResultStore | None = None) -> Iterator[Callable[..., Run]]:
-    """``run(args, stop_event=None, exporter=...)`` against the T6 worker over the simulator on loopback."""
-    from fra.export import CsvExporter
+    """``run(args, stop_event=None, exporter=..., json_exporter=...)`` against the T6 worker over the simulator
+    on loopback."""
+    from fra.export import CsvExporter, JsonExporter
     from fra.sweep import SweepWorker
 
     st = store if store is not None else ResultStore()
 
-    def run(args: Sequence[str], stop_event: threading.Event | None = None, exporter: Any = None) -> Run:
+    def run(args: Sequence[str], stop_event: threading.Event | None = None, exporter: Any = None,
+            json_exporter: Any = None) -> Run:
         api = cli_api()
         out, err = io.StringIO(), io.StringIO()
         rc = api.main(list(args), worker_factory=lambda s: SweepWorker(s, points=st), store=st,
                       exporter=exporter if exporter is not None else CsvExporter(st),
+                      json_exporter=json_exporter if json_exporter is not None else JsonExporter(st),
                       stdout=out, stderr=err, stop_event=stop_event)
         return Run(rc=rc, out=out.getvalue(), err=err.getvalue())
 
