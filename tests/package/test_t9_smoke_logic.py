@@ -40,7 +40,9 @@ def test_t9_scrubbed_env_keeps_only_the_system_dirs_and_drops_every_python_varia
 def test_t9_windows_system_dirs_come_from_systemroot() -> None:
     dirs = load_smoke().windows_system_dirs({"SystemRoot": "C:\\Windows"})
     low = [d.lower().replace("/", "\\") for d in dirs]
-    assert "c:\\windows\\system32" in low and "c:\\windows" in low
+    # The SystemRoot folder itself is not on the PATH: the runner image keeps py.exe (the Python launcher) there, which
+    # made the first real build fail its no-python step. The harness was wrong, not the desk.
+    assert "c:\\windows\\system32" in low and "c:\\windows" not in low
     assert all(d.lower().startswith("c:\\windows") for d in dirs)
 
 
@@ -122,3 +124,13 @@ def test_t9_main_returns_0_for_a_good_exe_and_prints_one_json_report(tmp_path: P
     assert rc == 0 and json.loads(out.out)["ok"] is True
     assert "sha256" in out.err.lower()
     assert SMOKE_SETTINGS.is_file()
+
+
+def test_t9_the_no_python_detail_names_the_file_found(tmp_path: Path) -> None:
+    smoke = load_smoke()
+    pydir = tmp_path / "pydir"
+    pydir.mkdir()
+    (pydir / "python3").write_text("#!/bin/sh\n", encoding="utf-8")
+    (pydir / "python3").chmod(0o755)
+    report = smoke.run_smoke(standin_exe(tmp_path), system_dirs=[str(pydir)], timeout=30.0)
+    assert str(pydir / "python3") in report.steps[0].detail

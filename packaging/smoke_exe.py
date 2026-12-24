@@ -2,7 +2,7 @@
 
 Usage: ``python packaging/smoke_exe.py <exe> [--system-dir DIR ...] [--timeout SECONDS]``.
 
-The exe runs with a scrubbed environment: PATH is the Windows system directories only, every Python variable
+The exe runs with a scrubbed environment: PATH is System32 and System32\\Wbem only, every Python variable
 is unset, and the settings file is placed in a private config dir. Before the exe starts, the smoke asserts
 that python is not resolvable on that PATH. Four steps: no-python, selftest, cli-identify, cli-sweep.
 
@@ -59,7 +59,8 @@ class SmokeReport:
 
 def windows_system_dirs(env: Mapping[str, str] | None = None) -> list[str]:
     root = (env if env is not None else os.environ).get("SystemRoot") or "C:\\Windows"
-    return [f"{root}\\System32", root, f"{root}\\System32\\Wbem"]
+    # Not the SystemRoot folder itself: the runner image keeps the Python launcher (py.exe) there.
+    return [f"{root}\\System32", f"{root}\\System32\\Wbem"]
 
 
 def scrubbed_env(base_env: Mapping[str, str], system_dirs: Sequence[str],
@@ -71,7 +72,8 @@ def scrubbed_env(base_env: Mapping[str, str], system_dirs: Sequence[str],
     return env
 
 
-def python_resolvable(env: Mapping[str, str]) -> bool:
+def find_python(env: Mapping[str, str]) -> str | None:
+    """First python-like file on env PATH (the exact env the exe will get), or None."""
     for directory in (env.get("PATH") or "").split(os.pathsep):
         if not directory:
             continue
@@ -79,8 +81,12 @@ def python_resolvable(env: Mapping[str, str]) -> bool:
             for candidate in (name, name + ".exe"):
                 path = Path(directory) / candidate
                 if path.is_file() and os.access(path, os.X_OK):
-                    return True
-    return False
+                    return str(path)
+    return None
+
+
+def python_resolvable(env: Mapping[str, str]) -> bool:
+    return find_python(env) is not None
 
 
 def _json_object(text: str) -> dict[str, object] | None:
@@ -141,11 +147,11 @@ def run_smoke(exe: Path | str, *, system_dirs: Sequence[str] | None = None,
     config_dir = Path(tempfile.mkdtemp(prefix="fra-smoke-"))
     try:
         env = scrubbed_env(base, dirs, config_dir)
-        resolvable = python_resolvable(env)
-        report.steps.append(StepResult("no-python", not resolvable, None,
-                                       "python is resolvable on the scrubbed PATH" if resolvable
-                                       else "python is not resolvable on the scrubbed PATH"))
-        if resolvable:
+        found = find_python(env)
+        report.steps.append(StepResult("no-python", found is None, None,
+                                       f"python is resolvable on the scrubbed PATH: {found}" if found
+                                       else f"python is not resolvable on the scrubbed PATH {env['PATH']}"))
+        if found:
             return report
         (config_dir / "fra").mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SMOKE_SETTINGS, config_dir / "fra" / "settings.json")
