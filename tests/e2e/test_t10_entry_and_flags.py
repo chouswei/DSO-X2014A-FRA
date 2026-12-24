@@ -100,7 +100,7 @@ def test_t10_sim_flag_applies_to_the_cli_too_and_a_sweep_runs_against_the_sim(tm
 # --- --selftest -------------------------------------------------------------------------------------------
 def test_t10_selftest_runs_a_headless_sweep_on_the_sim_and_exits_0() -> None:
     sims: list[Any] = []
-    rc = app().run(["--selftest"], settings=rig_settings(None), sim_factory=sim_factory_for(sims))
+    rc = app().run(["--selftest"], settings=rig_settings(None, autoScale=True), sim_factory=sim_factory_for(sims))
     assert rc == 0
     log = sims[0].command_log
     assert ON_TEXT in log and OFF_TEXT in log  # a sweep ran

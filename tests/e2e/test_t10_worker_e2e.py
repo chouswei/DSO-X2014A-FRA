@@ -25,7 +25,8 @@ from tests.e2e.helpers import (
 def test_fra_sys_01_a_20_point_rc_sweep_runs_end_to_end_and_the_rc_self_check_passes(tmp_path: Path) -> None:
     assert POINTS == 21  # 5 points per decade over 4 decades, ends included (FRA-SWP-12); the row says "20-point"
     with sim_rig() as sim:
-        s = rig_settings(sim)
+        # autoScale on: at a fixed 1 V/div the 8 bit record of the RC output (gain 0.016 at 100 kHz) is under 1 LSB (FRA-ACQ-03)
+        s = rig_settings(sim, autoScale=True)
         g = gui_run(s)
         try:
             assert g.sweep(), g.controller.status_text
@@ -37,7 +38,7 @@ def test_fra_sys_01_a_20_point_rc_sweep_runs_end_to_end_and_the_rc_self_check_pa
             assert g.controller.export(out) is ExportOutcome.exported
             rows = list(csv.DictReader(out.open()))
             assert len(rows) == POINTS
-            assert [float(r["frequency"]) for r in rows] == [p.frequency for p in pts]
+            assert [float(r["frequency_Hz"]) for r in rows] == [p.frequency for p in pts]
         finally:
             g.close()
         assert not sim.output_is_on() and sim.command_log[-1] != ON_TEXT
